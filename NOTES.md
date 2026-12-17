@@ -18,7 +18,7 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
 | 5 Varlık akışı | ✓ |
 | 6 Kumbaralar | ✓ |
 | 7 Ana ekran, ay sonu raporu, Claude özeti | ✓ |
-| 8 PWA, JSON yedek | — |
+| 8 PWA, JSON yedek | ✓ |
 
 ## Kurallar
 
@@ -92,7 +92,17 @@ Tahmini bakiye tam liraya yuvarlanır. Ana ekrandaki "Kasım'dan ±%" önceki ay
 (`monthToDate`). İsim `/ayarlar`'da, yalnızca localStorage'da (`finans:name`). Claude özetinde kumbaralar
 numarayla anılır, not ve gün tarihi yoktur (testli).
 
-## Kalan işler
+## PWA ve yedek
 
-- 8: vite-plugin-pwa (manifest, ikonlar, precache), JSON yedek dışa/içe aktarma (Zod doğrulamalı, testli),
-  uçak modu ve 360–430 px kontrolü.
+- `vite-plugin-pwa` (generateSW, autoUpdate): bütün derleme çıktısı önbelleğe alınır, rotalar `index.html`'e düşer.
+  İkonlar `public/` altında; kaynak `favicon.svg` (PNG'ler bundan üretildi, maskable olanda işaret %72 ölçekte).
+- Yedek `src/db/backup.ts`: `{ app: "finans", version: 1, exportedAt, data: {9 tablo} }`. İçe aktarma: Zod şeması →
+  tekil kimlik → bağlar (kategori, hesap, kumbara, hareket) → temel kayıtlar → altın fazla satış → kumbara/bakiye
+  tutarlılığı. Geçerliyse tek işlemde bütün tablolar değiştirilir. Şema değişirse `version` artırılıp eski sürüm
+  burada dönüştürülmeli. Son yedek tarihi `finans:lastBackup` (localStorage).
+- Elle denendi: çevrimdışı açılış ve kayıt, 360/430 px'te taşma yok.
+
+## Sonra bakılabilir
+
+- Ana paket ~950 kB (Recharts + zod ana parçada); gerekirse grafikler tembel yüklenebilir.
+- Ekstre içe aktarma (`Expense.source = "statement"` hazır), hisse dağılımı (`TARGET_ALLOCATION.equity`).

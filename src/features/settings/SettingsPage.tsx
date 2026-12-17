@@ -1,12 +1,77 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { db } from "../../db";
+import { backupFileName, exportBackup, parseBackup, restoreBackup, type Backup } from "../../db/backup";
+import { shortDate } from "../../domain/format";
+import { ConfirmSheet } from "../../ui/ConfirmSheet";
+import { DownloadIcon, UploadIcon } from "../../ui/icons";
 import { usePrivacy } from "../../ui/privacy";
 import { setProfileName, useProfileName } from "../../ui/profile";
-import { BackHeader, Card, FieldLabel } from "../../ui/primitives";
+import { BackHeader, Card, ErrorText, FieldLabel } from "../../ui/primitives";
+import { toast } from "../../ui/Toast";
+import { useToday } from "../../ui/useToday";
+
+const LAST_BACKUP_KEY = "finans:lastBackup";
+
+function readLastBackup(): string | null {
+  try {
+    return localStorage.getItem(LAST_BACKUP_KEY);
+  } catch {
+    return null;
+  }
+}
 
 export function SettingsPage() {
   const name = useProfileName();
   const privacy = usePrivacy();
   const [draft, setDraft] = useState(name);
+  const today = useToday();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [lastBackup, setLastBackup] = useState(readLastBackup);
+  const [pending, setPending] = useState<{ backup: Backup; summary: string } | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+
+  async function download() {
+    const backup = await exportBackup(db);
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = backupFileName(today);
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    try {
+      localStorage.setItem(LAST_BACKUP_KEY, today);
+    } catch {
+      /* yok say */
+    }
+    setLastBackup(today);
+    toast("Yedek indirildi");
+  }
+
+  async function pick(file: File | undefined) {
+    setImportError(null);
+    if (!file) return;
+    const result = parseBackup(await file.text(), today);
+    if (fileRef.current) fileRef.current.value = "";
+    if (!result.ok) return setImportError(result.error);
+    const c = result.counts;
+    const when = result.backup.exportedAt.slice(0, 10);
+    setPending({
+      backup: result.backup,
+      summary: `${/^\d{4}-\d{2}-\d{2}$/.test(when) ? `${shortDate(when, today)} tarihli yedek: ` : ""}${c.expenses} harcama, ${c.snapshots} bakiye girişi, ${c.movements} hareket, ${c.goldTrades} altın işlemi, ${c.pots} kumbara.`,
+    });
+  }
+
+  async function restore() {
+    if (!pending) return;
+    try {
+      await restoreBackup(db, pending.backup);
+      toast("Yedek geri yüklendi");
+    } catch {
+      toast("Geri yüklenemedi; mevcut veri değişmedi.");
+    }
+    setPending(null);
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -44,6 +109,36 @@ export function SettingsPage() {
           <span className={`absolute top-1 left-1 size-6 rounded-full bg-white shadow transition-transform ${privacy.hidden ? "translate-x-5" : ""}`} />
         </button>
       </Card>
+
+      <Card className="flex flex-col gap-3 p-[18px]">
+        <span className="flex flex-col gap-0.5">
+          <span className="text-body font-bold">Yedek</span>
+          <span className="text-label leading-snug text-muted">
+            Veriler yalnızca bu cihazda. Telefon değişirse ya da tarayıcı verisi silinirse kaybolmaması için ara sıra yedek indir.
+            {lastBackup ? ` Son yedek: ${shortDate(lastBackup, today)}.` : " Henüz yedek alınmadı."}
+          </span>
+        </span>
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" onClick={download} className="flex h-12 items-center justify-center gap-2 rounded-full bg-ink text-[14px] font-bold text-white">
+            <DownloadIcon size={17} />
+            Yedeği indir
+          </button>
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            className="flex h-12 items-center justify-center gap-2 rounded-full bg-accent-soft text-[14px] font-bold text-accent-ink"
+          >
+            <UploadIcon size={17} />
+            Geri yükle
+          </button>
+        </div>
+        <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => pick(e.target.files?.[0])} aria-label="Yedek dosyası" />
+        {importError && <ErrorText>{importError}</ErrorText>}
+      </Card>
+
+      <ConfirmSheet open={pending !== null} title="Yedek geri yüklensin mi?" confirmLabel="Geri yükle" onConfirm={restore} onClose={() => setPending(null)}>
+        Bu cihazdaki bütün veriler yedektekilerle değiştirilir. {pending?.summary}
+      </ConfirmSheet>
     </div>
   );
 }
