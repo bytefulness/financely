@@ -38,6 +38,16 @@ export const Expense = z.object({
   categoryId: Id,
   note: z.string().max(140).optional(),
   source: z.enum(["manual", "statement"]).default("manual"),
+  /** Taksitli alışverişin bir taksidi. Plan, aynı planId'li satırların toplamıdır. */
+  installment: z
+    .object({
+      planId: Id,
+      index: z.number().int().min(1),
+      count: z.number().int().min(2).max(36),
+      total: Kurus.positive(),
+    })
+    .refine((i) => i.index <= i.count, "Taksit sırası sayıyı aşamaz")
+    .optional(),
 });
 export type Expense = z.infer<typeof Expense>;
 

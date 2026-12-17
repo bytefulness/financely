@@ -44,6 +44,11 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
 7. Gün sonu kuralının arayüzdeki karşılığı: seçilen günde ya da sonrasında bakiye girişi varsa hareket
    sheet'i "güncel bakiye değişmez, yalnızca getiri hesabı düzelir" notunu gösterir. Sabit kimlikler: `PROFIT_ACCOUNT_ID`, `GOLD_ACCOUNT_ID`, `OTHER_CATEGORY_ID`.
 
+8. Taksitli harcama: her taksit ayrı `Expense` satırı, `installment: { planId, index, count, total }`. İlk taksit
+   alışveriş günü, sonrakiler izleyen ayların 1'i (ay içinde ileri tarihli kalmasın diye). Artık kuruş ilk taksite.
+   Yalnızca ilk taksit "gelecek tarih" kuralına tabi. Plan bütün olarak düzenlenir/silinir (`replaceExpense`, `deleteExpense`).
+   Son işlemler bugünden sonraki satırları göstermez.
+
 ## Tasarımdan çıkarılanlar (kalan ekranlar)
 
 **Varlıklar** (`/varliklar`): başlık + "Hareketler ›" hapı → `/varliklar/hesap`. Mor kart: "Kâr payı hesabı ›",

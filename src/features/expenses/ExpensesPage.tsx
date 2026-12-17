@@ -11,6 +11,7 @@ import { MonthPicker } from "../../ui/MonthPicker";
 import { useMoney } from "../../ui/privacy";
 import { Card, EmptyNote, IconTile, ProgressBar } from "../../ui/primitives";
 import { useToday } from "../../ui/useToday";
+import { installmentLabel } from "../../domain/installments";
 import { useQuickAdd } from "../quick-add/QuickAdd";
 import { WeeklyChart } from "./WeeklyChart";
 
@@ -149,7 +150,11 @@ function ExpenseList({ expenses, catById }: { expenses: Expense[]; catById: Map<
                     </IconTile>
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className="truncate text-body">{cat?.name ?? "Kategori"}</span>
-                      {e.note && <span className="truncate text-label text-muted">{e.note}</span>}
+                      {(e.note || e.installment) && (
+                        <span className="truncate text-label text-muted">
+                          {[e.installment && installmentLabel(e.installment), e.note].filter(Boolean).join(" · ")}
+                        </span>
+                      )}
                     </span>
                     <span className="text-body font-bold">{money.hidden ? money.tl(e.amount) : money.tl(-e.amount)}</span>
                   </button>

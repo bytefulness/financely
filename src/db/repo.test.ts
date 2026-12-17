@@ -149,6 +149,60 @@ describe("harcamalar", () => {
   });
 });
 
+describe("taksitli harcama", () => {
+  const market = async () => (await db.categories.toArray()).find((c) => c.name === "Market")!.id;
+
+  it("toplam taksitlere bölünür; ilk taksit bugün, sonrakiler ileriki ayların 1'i", async () => {
+    const first = await repo.addExpense({ date: TODAY, amount: TL(1000), categoryId: await market(), installments: 3 });
+    const rows = (await db.expenses.toArray()).sort((a, b) => a.installment!.index - b.installment!.index);
+    expect(rows.map((r) => [r.date, r.amount, r.installment!.index])).toEqual([
+      [TODAY, 33_334, 1],
+      ["2027-01-01", 33_333, 2],
+      ["2027-02-01", 33_333, 3],
+    ]);
+    expect(new Set(rows.map((r) => r.installment!.planId)).size).toBe(1);
+    expect(rows.every((r) => r.installment!.total === TL(1000) && r.installment!.count === 3)).toBe(true);
+    expect(first.id).toBe(rows[0]!.id);
+  });
+
+  it("ilk taksit gelecekte olamaz", async () => {
+    await expect(repo.addExpense({ date: "2026-12-18", amount: TL(100), categoryId: await market(), installments: 2 })).rejects.toMatchObject({
+      code: "futureDate",
+    });
+    expect(await db.expenses.count()).toBe(0);
+  });
+
+  it("bir taksit silinince plan tamamen silinir; tek taksit tek başına düzenlenemez", async () => {
+    await repo.addExpense({ date: TODAY, amount: TL(600), categoryId: await market(), installments: 6 });
+    const any = (await db.expenses.toArray())[3]!;
+    await expect(repo.updateExpense(any.id, { note: "x" })).rejects.toMatchObject({ code: "installmentPlan" });
+    expect(await repo.deleteExpense(any.id)).toBe(6);
+    expect(await db.expenses.count()).toBe(0);
+  });
+
+  it("plan yeniden yazılır: taksit sayısı değişir, tek çekime döner", async () => {
+    const cat = await market();
+    const first = await repo.addExpense({ date: "2026-11-10", amount: TL(1200), categoryId: cat, installments: 6 });
+    const again = await repo.replaceExpense(first.id, { date: "2026-11-10", amount: TL(1200), categoryId: cat, installments: 3 });
+    expect(await db.expenses.count()).toBe(3);
+    expect((await repo.getExpensePlan(again.id)).map((r) => r.amount)).toEqual([TL(400), TL(400), TL(400)]);
+    const single = await repo.replaceExpense(again.id, { date: "2026-11-10", amount: TL(1200), categoryId: cat, installments: 1 });
+    expect(await db.expenses.count()).toBe(1);
+    expect(single.installment).toBeUndefined();
+    // Tek çekim → taksit
+    const plan = await repo.replaceExpense(single.id, { date: "2026-11-10", amount: TL(900), categoryId: cat, installments: 3 });
+    expect((await repo.getExpensePlan(plan.id)).length).toBe(3);
+  });
+
+  it("tek çekimde düzenleme kimliği korur", async () => {
+    const cat = await market();
+    const e = await repo.addExpense({ date: TODAY, amount: TL(50), categoryId: cat });
+    const r = await repo.replaceExpense(e.id, { date: TODAY, amount: TL(70), categoryId: cat });
+    expect(r.id).toBe(e.id);
+    expect((await db.expenses.get(e.id))!.amount).toBe(TL(70));
+  });
+});
+
 describe("bakiye ve fiyat girişleri", () => {
   it("aynı gün için ikinci giriş öncekinin yerine geçer", async () => {
     await repo.setBalance({ date: "2026-12-01", balance: TL(226_000) });
