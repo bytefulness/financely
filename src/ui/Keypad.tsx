@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { pressAmountKey, type AmountKey } from "./amountInput";
+import { feedback } from "./feedback";
 import { BackspaceIcon } from "./icons";
 
 const KEYS: AmountKey[] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ",", "0", "del"];
@@ -31,7 +32,10 @@ export function Keypad({ value, onChange, listen = true }: { value: string; onCh
           key={k}
           type="button"
           aria-label={k === "del" ? "Sil" : k === "," ? "Virgül" : k}
-          onClick={() => onChange(pressAmountKey(value, k))}
+          onClick={() => {
+            feedback("tap"); // yalnızca hafif titreşim; tuşlarda ses yok
+            onChange(pressAmountKey(value, k));
+          }}
           className="flex h-[50px] items-center justify-center rounded-[16px] bg-bg text-[20px] font-bold text-ink active:bg-line"
         >
           {k === "del" ? <BackspaceIcon size={22} /> : k}

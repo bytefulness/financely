@@ -74,9 +74,9 @@ export function AccountPage() {
     try {
       if (deleting.isSnapshot) await repo.deleteSnapshot(deleting.id);
       else await repo.deleteMovement(deleting.id);
-      toast("Silindi");
+      toast("Silindi", "remove");
     } catch (e) {
-      toast(e instanceof RepoError || (e instanceof Error && e.name === "PotInvariantError") ? e.message : "Silinemedi");
+      toast(e instanceof RepoError || (e instanceof Error && e.name === "PotInvariantError") ? e.message : "Silinemedi", "error");
     }
     setDeleting(null);
   }

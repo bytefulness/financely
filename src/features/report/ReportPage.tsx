@@ -50,7 +50,7 @@ export function ReportPage({ month }: { month: MonthKey }) {
     const text = claudeSummary(report!);
     try {
       await navigator.clipboard.writeText(text);
-      toast("Özet kopyalandı · Claude'a yapıştırabilirsin");
+      toast("Özet kopyalandı · Claude'a yapıştırabilirsin", "tick");
     } catch {
       setFallback(text);
     }

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { feedback, type FeedbackKind } from "./feedback";
 
 /** Tek satırlık bildirim. Alt menünün hemen üstünde, ekran okuyucuya duyurulur. */
 let current: { id: number; text: string } | null = null;
@@ -6,7 +7,9 @@ const listeners = new Set<() => void>();
 let timer: number | undefined;
 let seq = 0;
 
-export function toast(text: string) {
+/** `sound` verilirse bildirimle birlikte o geri bildirim (ses/titreşim) çalınır. */
+export function toast(text: string, sound?: FeedbackKind) {
+  if (sound) feedback(sound);
   current = { id: ++seq, text };
   listeners.forEach((l) => l());
   window.clearTimeout(timer);

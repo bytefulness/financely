@@ -1,7 +1,9 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import { ZodError } from "zod";
 import { RepoError, repo } from "../../db";
-import { useCategories } from "../../db/queries";
+import { useCategories, useExpensesBetween } from "../../db/queries";
+import { firstDayOfMonth, lastDayOfMonth, monthOf } from "../../domain/dates";
+import { budgetCrossing, monthlyBudget, totalOf } from "../../domain/expenses";
 import type { Expense } from "../../domain/schemas";
 import { amountValueFromKurus, amountValueToKurus, displayAmount } from "../../ui/amountInput";
 import { CategoryIcon } from "../../ui/categoryIcons";
@@ -62,6 +64,8 @@ function QuickAddForm({ editing, onDone }: { editing: Expense | null; onDone: ()
 
   const selected = categoryId ?? active[0]?.id ?? null;
   const kurus = amountValueToKurus(amount);
+  const month = monthOf(date);
+  const monthExpenses = useExpensesBetween(firstDayOfMonth(month), lastDayOfMonth(month));
 
   async function save() {
     if (!selected) return;
@@ -73,9 +77,15 @@ function QuickAddForm({ editing, onDone }: { editing: Expense | null; onDone: ()
     setError(null);
     try {
       const input = { date, amount: kurus, categoryId: selected, note: note.trim() || undefined };
+      // Kayıt ayın toplamını bütçe eşiğinin üstüne taşıyor mu? (düzenlemede eski tutar düşülür)
+      const before = totalOf((monthExpenses ?? []).filter((e) => e.id !== editing?.id));
+      const crossing = budgetCrossing(before, before + kurus, monthlyBudget(categories ?? []));
       if (editing) await repo.updateExpense(editing.id, input);
       else await repo.addExpense(input);
-      toast(editing ? "Harcama güncellendi" : "Harcama kaydedildi");
+      const saved = editing ? "Harcama güncellendi" : "Harcama kaydedildi";
+      if (crossing === "over") toast(`${saved} · aylık bütçe aşıldı`, "warn");
+      else if (crossing === "near") toast(`${saved} · bütçenin %90'ı doldu`, "warn");
+      else toast(saved, "success");
       onDone();
     } catch (e) {
       setError(e instanceof RepoError ? e.message : e instanceof ZodError ? "Girdiğin bilgileri kontrol et." : "Kaydedilemedi.");
@@ -87,7 +97,7 @@ function QuickAddForm({ editing, onDone }: { editing: Expense | null; onDone: ()
   async function remove() {
     if (!editing) return;
     await repo.deleteExpense(editing.id);
-    toast("Harcama silindi");
+    toast("Harcama silindi", "remove");
     onDone();
   }
 

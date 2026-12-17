@@ -49,7 +49,7 @@ export function CategoriesPage() {
         setAnnounce(`${name} ${next.indexOf(movedId) + 1}. sıraya taşındı`);
       }
     } catch {
-      toast("Sıralama kaydedilemedi");
+      toast("Sıralama kaydedilemedi", "error");
       setOrder(null);
     }
   }
@@ -88,7 +88,7 @@ export function CategoriesPage() {
   async function confirmDelete() {
     if (!deleting) return;
     const { movedExpenses } = await repo.deleteCategory(deleting.id);
-    toast(movedExpenses ? `${movedExpenses} harcama “Diğer”e taşındı` : "Kategori silindi");
+    toast(movedExpenses ? `${movedExpenses} harcama “Diğer”e taşındı` : "Kategori silindi", "remove");
     setDeleting(null);
   }
 

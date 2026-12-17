@@ -10,6 +10,7 @@ import {
   potProgress,
   unallocated,
   validateWithdrawalSplit,
+  reachesTarget,
 } from "./pots";
 
 const TL = (n: number) => Math.round(n * 100);
@@ -110,5 +111,15 @@ describe("forecastMonths", () => {
   it("ortalama sıfır ya da negatifse tahmin yok", () => {
     expect(forecastMonths(TL(100_000), [a("p", 30_000, "2026-08-10")], "2026-12-17")).toBeNull();
     expect(forecastMonths(TL(100_000), [...history, a("p", -20_000, "2026-12-10")], "2026-12-17")).toBeNull();
+  });
+});
+
+describe("hedefe ulaşma", () => {
+  it("yalnızca hedefi ilk geçen eklemede", () => {
+    expect(reachesTarget(90_000, 100_000, 100_000)).toBe(true);
+    expect(reachesTarget(90_000, 120_000, 100_000)).toBe(true);
+    expect(reachesTarget(100_000, 110_000, 100_000)).toBe(false);
+    expect(reachesTarget(10_000, 20_000, 100_000)).toBe(false);
+    expect(reachesTarget(0, 10, 0)).toBe(false);
   });
 });

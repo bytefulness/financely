@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  budgetCrossing,
   budgetRatio,
   categoryTotals,
   changeRatio,
@@ -155,5 +156,24 @@ describe("haftalık tahmin", () => {
   it("geçmiş ayda tahmin yok", () => {
     const weeks = weeklyBuckets([e("2026-11-02", 500)], "2026-11", "2026-12-17");
     expect(projectWeeks(weeks, "2026-12-17").every((w) => !w.projected)).toBe(true);
+  });
+});
+
+describe("bütçe eşiği", () => {
+  const B = 100_000;
+  it("%100'ü geçen harcama 'over'", () => {
+    expect(budgetCrossing(95_000, 101_000, B)).toBe("over");
+    expect(budgetCrossing(100_000, 100_001, B)).toBe("over");
+  });
+  it("%90'a ulaşan harcama 'near'", () => {
+    expect(budgetCrossing(85_000, 90_000, B)).toBe("near");
+    expect(budgetCrossing(80_000, 99_000, B)).toBe("near");
+  });
+  it("eşik geçilmediyse ya da zaten geçilmişse sessiz", () => {
+    expect(budgetCrossing(10_000, 20_000, B)).toBeNull();
+    expect(budgetCrossing(91_000, 95_000, B)).toBeNull();
+    expect(budgetCrossing(120_000, 130_000, B)).toBeNull();
+    expect(budgetCrossing(95_000, 90_000, B)).toBeNull();
+    expect(budgetCrossing(0, 500_000, null)).toBeNull();
   });
 });

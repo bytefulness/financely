@@ -121,3 +121,16 @@ export function projectWeeks(weeks: readonly WeekBucket[], today: Day): (WeekBuc
     return { ...w, value: Math.round(daily * len), projected: true };
   });
 }
+
+/**
+ * Bir harcama, ayın toplamını bütçe eşiğinin üstüne taşıdı mı? Yalnızca eşiği
+ * geçen kayıtta haber verilir; zaten aşılmış bütçe her harcamada tekrar uyarmaz.
+ * "over": %100'ü geçti, "near": %90'a ulaştı.
+ */
+export function budgetCrossing(before: Kurus, after: Kurus, budget: Kurus | null): "over" | "near" | null {
+  if (!budget || budget <= 0 || after <= before) return null;
+  if (before <= budget && after > budget) return "over";
+  const near = budget * 0.9;
+  if (before < near && after >= near && after <= budget) return "near";
+  return null;
+}

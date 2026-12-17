@@ -3,6 +3,7 @@ import { db } from "../../db";
 import { backupFileName, exportBackup, parseBackup, restoreBackup, type Backup } from "../../db/backup";
 import { shortDate } from "../../domain/format";
 import { ConfirmSheet } from "../../ui/ConfirmSheet";
+import { canVibrate, useFeedbackPrefs } from "../../ui/feedback";
 import { DownloadIcon, UploadIcon } from "../../ui/icons";
 import { usePrivacy } from "../../ui/privacy";
 import { setProfileName, useProfileName } from "../../ui/profile";
@@ -23,6 +24,7 @@ function readLastBackup(): string | null {
 export function SettingsPage() {
   const name = useProfileName();
   const privacy = usePrivacy();
+  const prefs = useFeedbackPrefs();
   const [draft, setDraft] = useState(name);
   const today = useToday();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -45,7 +47,7 @@ export function SettingsPage() {
       /* yok say */
     }
     setLastBackup(today);
-    toast("Yedek indirildi");
+    toast("Yedek indirildi", "success");
   }
 
   async function pick(file: File | undefined) {
@@ -66,9 +68,9 @@ export function SettingsPage() {
     if (!pending) return;
     try {
       await restoreBackup(db, pending.backup);
-      toast("Yedek geri yüklendi");
+      toast("Yedek geri yüklendi", "success");
     } catch {
-      toast("Geri yüklenemedi; mevcut veri değişmedi.");
+      toast("Geri yüklenemedi; mevcut veri değişmedi.", "error");
     }
     setPending(null);
   }
@@ -112,6 +114,20 @@ export function SettingsPage() {
         </button>
       </Card>
 
+      <Card className="flex flex-col p-[18px] pt-2 pb-2">
+        <SwitchRow
+          title="Sesler"
+          hint="Kayıt, silme ve bütçe uyarısında kısa, kısık tınılar. iPhone'da sessiz moddayken çalmaz."
+          on={prefs.sound}
+          onChange={prefs.setSound}
+        />
+        {canVibrate && (
+          <div className="border-t border-line-soft">
+            <SwitchRow title="Titreşim" hint="Tuşlara ve kayıtlara hafif titreşim." on={prefs.haptics} onChange={prefs.setHaptics} />
+          </div>
+        )}
+      </Card>
+
       <Card className="flex flex-col gap-3 p-[18px]">
         <span className="flex flex-col gap-0.5">
           <span className="text-body font-bold">Yedek</span>
@@ -141,6 +157,27 @@ export function SettingsPage() {
       <ConfirmSheet open={pending !== null} title="Yedek geri yüklensin mi?" confirmLabel="Geri yükle" onConfirm={restore} onClose={() => setPending(null)}>
         Bu cihazdaki bütün veriler yedektekilerle değiştirilir. {pending?.summary}
       </ConfirmSheet>
+    </div>
+  );
+}
+
+function SwitchRow({ title, hint, on, onChange }: { title: string; hint: string; on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <div className="flex items-center justify-between gap-3 py-2.5">
+      <span className="flex flex-col gap-0.5">
+        <span className="text-body font-bold">{title}</span>
+        <span className="text-label leading-snug text-muted">{hint}</span>
+      </span>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-label={title}
+        onClick={() => onChange(!on)}
+        className={`relative h-8 w-[52px] flex-none rounded-full transition-colors ${on ? "bg-accent" : "bg-line"}`}
+      >
+        <span className={`absolute top-1 left-1 size-6 rounded-full bg-white shadow transition-transform ${on ? "translate-x-5" : ""}`} />
+      </button>
     </div>
   );
 }
