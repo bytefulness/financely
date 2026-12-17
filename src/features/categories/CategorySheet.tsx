@@ -63,12 +63,12 @@ function CategoryForm({ category, onDone }: { category: Category | null; onDone:
 
       <fieldset className="flex flex-col gap-1.5">
         <legend className="mb-1.5 text-label font-semibold text-muted">İkon</legend>
-        <div className="grid grid-cols-5 gap-2">
+        <div className="grid grid-cols-6 gap-2">
           {CATEGORY_ICONS.map((k) => (
             <label
               key={k}
               className={cx(
-                "flex h-12 cursor-pointer items-center justify-center rounded-[14px] has-focus-visible:outline-2 has-focus-visible:outline-accent",
+                "flex h-11 cursor-pointer items-center justify-center rounded-[14px] has-focus-visible:outline-2 has-focus-visible:outline-accent",
                 icon === k ? "bg-accent text-white" : "bg-accent-soft text-accent",
               )}
             >

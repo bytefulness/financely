@@ -10,7 +10,14 @@ export const PROFIT_ACCOUNT_ID = "00000000-0000-4000-8000-0000000000a1";
 export const GOLD_ACCOUNT_ID = "00000000-0000-4000-8000-0000000000a2";
 
 /** Kategori ikon anahtarları; SVG karşılıkları ui/ katmanındadır. */
-export const CATEGORY_ICONS = ["cart", "food", "car", "bolt", "bag", "sub", "game", "dots", "tag"] as const;
+export const CATEGORY_ICONS = [
+  "cart", "food", "coffee", "car", "fuel", "bus", "plane",
+  "home", "bolt", "droplet", "wifi", "phone", "sub",
+  "bag", "shirt", "sparkles", "scissors",
+  "health", "pill", "edu", "book", "baby", "paw", "dumbbell",
+  "game", "film", "music", "wine", "gift", "heart", "sun", "umbrella",
+  "bank", "card", "receipt", "wrench", "laptop", "tag", "dots",
+] as const;
 export type CategoryIcon = (typeof CATEGORY_ICONS)[number];
 
 const DEFAULT_CATEGORIES: ReadonlyArray<{ name: string; icon: CategoryIcon }> = [
