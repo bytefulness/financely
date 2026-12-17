@@ -2,6 +2,7 @@ import { Link, Outlet, createRootRoute, useRouterState } from "@tanstack/react-r
 import { AssetSheetsProvider } from "../features/assets/AssetSheets";
 import { QuickAddProvider, useQuickAdd } from "../features/quick-add/QuickAdd";
 import { useAutoRecurring } from "../features/recurring/useAutoRecurring";
+import { useShortcut } from "../features/shortcuts/useShortcut";
 import { PillNav } from "../ui/PillNav";
 import { Toaster } from "../ui/Toast";
 
@@ -29,11 +30,18 @@ function RootLayout() {
             <Outlet />
           </main>
           {tabs && <Nav />}
+          <Startup />
           <Toaster />
         </div>
       </AssetSheetsProvider>
     </QuickAddProvider>
   );
+}
+
+/** Sağlayıcıların içinde olması gereken açılış işleri. */
+function Startup() {
+  useShortcut();
+  return null;
 }
 
 function Nav() {

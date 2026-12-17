@@ -111,11 +111,14 @@ numarayla anılır, not ve gün tarihi yoktur (testli).
 
 - `vite-plugin-pwa` (generateSW, autoUpdate): bütün derleme çıktısı önbelleğe alınır, rotalar `index.html`'e düşer.
   İkonlar `public/` altında; kaynak `favicon.svg` (PNG'ler bundan üretildi, maskable olanda işaret %72 ölçekte).
-- Yedek `src/db/backup.ts`: `{ app: "finans", version: 1, exportedAt, data: {9 tablo} }`. İçe aktarma: Zod şeması →
+- Yedek `src/db/backup.ts`: `{ app: "finans", version: 1, exportedAt, data: {10 tablo} }` (`recurring` isteğe bağlı). İçe aktarma: Zod şeması →
   tekil kimlik → bağlar (kategori, hesap, kumbara, hareket) → temel kayıtlar → altın fazla satış → kumbara/bakiye
   tutarlılığı. Geçerliyse tek işlemde bütün tablolar değiştirilir. Şema değişirse `version` artırılıp eski sürüm
   burada dönüştürülmeli. Son yedek tarihi `finans:lastBackup` (localStorage).
 - Elle denendi: çevrimdışı açılış ve kayıt, 360/430 px'te taşma yok.
+- Ana ekran kısayolları (`src/ui/shortcuts.ts`, manifest `shortcuts`): ikona uzun basınca Harcama ekle / Bakiye gir /
+  Bu ayın harcamaları. Adres `/?kisayol=<eylem>`; açılışta eylem uygulanır ve parametre `replace` ile silinir. Android
+  ve masaüstü Chrome/Edge'de çalışır; iOS manifest kısayollarını desteklemiyor. İkonlar `public/shortcut-*.png` (192 px).
 
 ## Yayın (Vercel)
 
