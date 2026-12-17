@@ -9,7 +9,7 @@ import { budgetRatio, categoryTotals, monthlyBudget, totalOf, weeklyBuckets } fr
 import { monthName, percentWithSuffix, relativeDay } from "../../domain/format";
 import type { Category, Expense } from "../../domain/schemas";
 import { CategoryIcon } from "../../ui/categoryIcons";
-import { ChevronRightIcon } from "../../ui/icons";
+import { ChevronRightIcon, SearchIcon } from "../../ui/icons";
 import { MonthPicker } from "../../ui/MonthPicker";
 import { useMoney } from "../../ui/privacy";
 import { Card, EmptyNote, IconTile, ProgressBar } from "../../ui/primitives";
@@ -53,7 +53,16 @@ export function ExpensesPage({ month, onMonthChange }: { month: MonthKey; onMont
     <div className="flex flex-col gap-4">
       <header className="flex h-11 items-center justify-between">
         <h1 className="text-[26px] font-bold tracking-[-0.02em]">Harcamalar</h1>
-        <MonthPicker value={month} onChange={onMonthChange} from={from} to={thisMonth} />
+        <div className="flex items-center gap-2">
+          <Link
+            to="/harcamalar/ara"
+            aria-label="Harcama ara"
+            className="flex size-11 items-center justify-center rounded-full bg-surface text-ink shadow-[0_2px_8px_rgba(23,18,58,0.06)]"
+          >
+            <SearchIcon size={18} />
+          </Link>
+          <MonthPicker value={month} onChange={onMonthChange} from={from} to={thisMonth} />
+        </div>
       </header>
 
       <section className="card-dark flex flex-col gap-3.5 rounded-[26px] p-5" aria-label={`${monthName(month)} toplamı`}>

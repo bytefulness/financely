@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AyarlarRouteImport } from './routes/ayarlar'
 import { Route as HarcamalarIndexRouteImport } from './routes/harcamalar/index'
+import { Route as HarcamalarAraRouteImport } from './routes/harcamalar/ara'
 import { Route as HarcamalarDuzenliRouteImport } from './routes/harcamalar/duzenli'
 import { Route as HarcamalarKategorilerRouteImport } from './routes/harcamalar/kategoriler'
 import { Route as VarliklarIndexRouteImport } from './routes/varliklar/index'
@@ -32,6 +33,11 @@ const AyarlarRoute = AyarlarRouteImport.update({
 const HarcamalarIndexRoute = HarcamalarIndexRouteImport.update({
   id: '/harcamalar/',
   path: '/harcamalar/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HarcamalarAraRoute = HarcamalarAraRouteImport.update({
+  id: '/harcamalar/ara',
+  path: '/harcamalar/ara',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HarcamalarDuzenliRoute = HarcamalarDuzenliRouteImport.update({
@@ -68,6 +74,7 @@ const HarcamalarRaporAyRoute = HarcamalarRaporAyRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/ayarlar': typeof AyarlarRoute
+  '/harcamalar/ara': typeof HarcamalarAraRoute
   '/harcamalar/duzenli': typeof HarcamalarDuzenliRoute
   '/harcamalar/kategoriler': typeof HarcamalarKategorilerRoute
   '/varliklar/hesap': typeof VarliklarHesapRoute
@@ -79,6 +86,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/ayarlar': typeof AyarlarRoute
+  '/harcamalar/ara': typeof HarcamalarAraRoute
   '/harcamalar/duzenli': typeof HarcamalarDuzenliRoute
   '/harcamalar/kategoriler': typeof HarcamalarKategorilerRoute
   '/varliklar/hesap': typeof VarliklarHesapRoute
@@ -91,6 +99,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/ayarlar': typeof AyarlarRoute
+  '/harcamalar/ara': typeof HarcamalarAraRoute
   '/harcamalar/duzenli': typeof HarcamalarDuzenliRoute
   '/harcamalar/kategoriler': typeof HarcamalarKategorilerRoute
   '/varliklar/hesap': typeof VarliklarHesapRoute
@@ -104,6 +113,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/ayarlar'
+    | '/harcamalar/ara'
     | '/harcamalar/duzenli'
     | '/harcamalar/kategoriler'
     | '/varliklar/hesap'
@@ -115,6 +125,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/ayarlar'
+    | '/harcamalar/ara'
     | '/harcamalar/duzenli'
     | '/harcamalar/kategoriler'
     | '/varliklar/hesap'
@@ -126,6 +137,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/ayarlar'
+    | '/harcamalar/ara'
     | '/harcamalar/duzenli'
     | '/harcamalar/kategoriler'
     | '/varliklar/hesap'
@@ -138,6 +150,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AyarlarRoute: typeof AyarlarRoute
+  HarcamalarAraRoute: typeof HarcamalarAraRoute
   HarcamalarDuzenliRoute: typeof HarcamalarDuzenliRoute
   HarcamalarKategorilerRoute: typeof HarcamalarKategorilerRoute
   VarliklarHesapRoute: typeof VarliklarHesapRoute
@@ -168,6 +181,13 @@ declare module '@tanstack/react-router' {
       path: '/harcamalar'
       fullPath: '/harcamalar/'
       preLoaderRoute: typeof HarcamalarIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/harcamalar/ara': {
+      id: '/harcamalar/ara'
+      path: '/harcamalar/ara'
+      fullPath: '/harcamalar/ara'
+      preLoaderRoute: typeof HarcamalarAraRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/harcamalar/duzenli': {
@@ -218,6 +238,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AyarlarRoute: AyarlarRoute,
+  HarcamalarAraRoute: HarcamalarAraRoute,
   HarcamalarDuzenliRoute: HarcamalarDuzenliRoute,
   HarcamalarKategorilerRoute: HarcamalarKategorilerRoute,
   VarliklarHesapRoute: VarliklarHesapRoute,
