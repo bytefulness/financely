@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { ZodError } from "zod";
 import { RepoError, repo } from "../../db";
 import { formatGrams, formatTL, parseTL } from "../../domain/money";
-import type { PotDraw } from "../../domain/pots";
+import { reachesTarget, type PotDraw } from "../../domain/pots";
 import { ChevronRightIcon, GoldIcon } from "../../ui/icons";
 import { DateChip } from "../../ui/DateChip";
 import { shortDate } from "../../domain/format";
@@ -142,7 +142,9 @@ function MovementForm({ initial, initialPotId, onDone }: { initial: MovementType
         } else await repo.withdraw({ date, amount, potDraws });
       } else if (direction === "toGold") await repo.transferToGold({ date, grams: grams!, pricePerGram: price!, potDraws });
       else await repo.transferFromGold({ date, grams: grams!, pricePerGram: price! });
-      toast(type === "deposit" ? "Yatırma kaydedildi" : type === "withdraw" ? "Çekim kaydedildi" : "Aktarım kaydedildi");
+      const pot = type === "deposit" && potId ? pots.find((p) => p.id === potId) : undefined;
+      if (pot && reachesTarget(pot.balance, pot.balance + amount, pot.target)) toast(`Yatırma kaydedildi · ${pot.name} hedefine ulaştı!`, "celebrate");
+      else toast(type === "deposit" ? "Yatırma kaydedildi" : type === "withdraw" ? "Çekim kaydedildi" : "Aktarım kaydedildi", "success");
       onDone();
     } catch (e) {
       setError(errorText(e));
@@ -306,7 +308,7 @@ function BalanceForm({ onDone }: { onDone: () => void }) {
     if (balance === null || balance < 0) return setError("Bakiyeyi gir.");
     try {
       await repo.setBalance({ date, balance, potDraws: shortfall > 0 ? draws : [] });
-      toast("Bakiye kaydedildi");
+      toast("Bakiye kaydedildi", "success");
       onDone();
     } catch (e) {
       setError(errorText(e));
@@ -355,7 +357,7 @@ function GoldForm({ initial, onDone }: { initial: GoldTab; onDone: () => void })
         if (!g) return setError("Gramı gir.");
         await repo.addGoldTrade({ date, grams: tab === "buy" ? g : -g, pricePerGram: price });
       }
-      toast(tab === "price" ? "Fiyat kaydedildi" : "Altın işlemi kaydedildi");
+      toast(tab === "price" ? "Fiyat kaydedildi" : "Altın işlemi kaydedildi", "success");
       onDone();
     } catch (e) {
       setError(errorText(e));

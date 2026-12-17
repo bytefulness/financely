@@ -127,3 +127,8 @@ export function forecastMonths(
   if (avg <= 0) return null;
   return Math.ceil(remaining / avg);
 }
+
+/** Bu ekleme kumbarayı hedefine ilk kez ulaştırdı mı? */
+export function reachesTarget(before: Kurus, after: Kurus, target: Kurus): boolean {
+  return target > 0 && before < target && after >= target;
+}

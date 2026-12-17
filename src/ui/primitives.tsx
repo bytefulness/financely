@@ -1,5 +1,6 @@
 import { Link, type LinkProps } from "@tanstack/react-router";
-import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from "react";
+import { useEffect, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode } from "react";
+import { feedback } from "./feedback";
 import { ChevronLeftIcon } from "./icons";
 
 export function cx(...parts: Array<string | false | null | undefined>): string {
@@ -168,6 +169,11 @@ export function FieldLabel({ children, htmlFor }: { children: ReactNode; htmlFor
 }
 
 export function ErrorText({ children }: { children: ReactNode }) {
+  // Yeni bir hata göründüğünde kısık, alçak bir ton ve kısa titreşim.
+  const key = typeof children === "string" ? children : children ? "x" : "";
+  useEffect(() => {
+    if (key) feedback("error");
+  }, [key]);
   if (!children) return null;
   return (
     <p role="alert" className="text-[13px] font-semibold text-ink">

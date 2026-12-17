@@ -3,6 +3,7 @@ import { repo } from "../../db";
 import type { AssetsView, PotView } from "../../domain/assets";
 import { monthShort, shortDate } from "../../domain/format";
 import { parseTL } from "../../domain/money";
+import { reachesTarget } from "../../domain/pots";
 import type { Pot } from "../../domain/schemas";
 import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { MountainIcon, PlusIcon, ShieldIcon, TvIcon } from "../../ui/icons";
@@ -81,9 +82,9 @@ export function PotsSection({ view }: { view: AssetsView }) {
     if (!pot) return;
     try {
       await repo.archivePot(pot.id);
-      toast(`${pot.name} arşivlendi`);
+      toast(`${pot.name} arşivlendi`, "remove");
     } catch (e) {
-      toast(errorText(e));
+      toast(errorText(e), "error");
     }
     close();
   }
@@ -167,7 +168,7 @@ function PotForm({ pot, onDone }: { pot?: PotView; onDone: () => void }) {
       const input = { name: name.trim(), kind, style, target };
       if (pot) await repo.updatePot(pot.id, input);
       else await repo.addPot(input);
-      toast(pot ? "Kumbara güncellendi" : "Kumbara oluşturuldu");
+      toast(pot ? "Kumbara güncellendi" : "Kumbara oluşturuldu", "success");
       onDone();
     } catch (e) {
       setError(errorText(e));
@@ -267,7 +268,8 @@ function PotDetail({
     setBusy(true);
     try {
       await repo.allocate({ potId: pot.id, date: today, amount: dir === "add" ? amount : -amount });
-      toast(dir === "add" ? `${pot.name} kumbarasına ayrıldı` : `${pot.name} kumbarasından çıkarıldı`);
+      if (dir === "add" && reachesTarget(pot.balance, pot.balance + amount, pot.target)) toast(`${pot.name} hedefine ulaştı!`, "celebrate");
+      else toast(dir === "add" ? `${pot.name} kumbarasına ayrıldı` : `${pot.name} kumbarasından çıkarıldı`, dir === "add" ? "success" : "remove");
       onDone();
     } catch (e) {
       setError(errorText(e));

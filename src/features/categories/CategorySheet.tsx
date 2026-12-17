@@ -34,7 +34,7 @@ function CategoryForm({ category, onDone }: { category: Category | null; onDone:
     try {
       if (category) await repo.updateCategory(category.id, { name: trimmed, icon, monthlyBudget });
       else await repo.addCategory({ name: trimmed, icon, monthlyBudget });
-      toast(category ? "Kategori güncellendi" : "Kategori eklendi");
+      toast(category ? "Kategori güncellendi" : "Kategori eklendi", "success");
       onDone();
     } catch (e) {
       setError(e instanceof RepoError ? e.message : e instanceof ZodError ? "Ad en fazla 32 karakter olabilir." : "Kaydedilemedi.");
