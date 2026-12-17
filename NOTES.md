@@ -133,6 +133,10 @@ numarayla anılır, not ve gün tarihi yoktur (testli).
   tutarlılığı. Geçerliyse tek işlemde bütün tablolar değiştirilir. Şema değişirse `version` artırılıp eski sürüm
   burada dönüştürülmeli. Son yedek tarihi `finans:lastBackup` (localStorage).
 - Elle denendi: çevrimdışı açılış ve kayıt, 360/430 px'te taşma yok.
+- Rotalar parçalara bölünmez (`autoCodeSplitting: false`): açık kalan eski sürüm yeni yayından sonra sunucudan kalkmış
+  bir parçayı isteyip "modül yüklenemedi" hatası veriyordu. Yine de olursa (`vite:preloadError` ya da rota hatası)
+  sayfa 15 sn'de en fazla bir kez yenilenir (`ui/staleBuild.ts`); hata ekranı Türkçe (`ui/RouteError.tsx`). Vercel'de
+  `/assets/*` SPA'ya yönlenmez: olmayan dosya HTML değil 404 döner.
 - Ana ekran kısayolları (`src/ui/shortcuts.ts`, manifest `shortcuts`): ikona uzun basınca Harcama ekle / Bakiye gir /
   Bu ayın harcamaları. Adres `/?kisayol=<eylem>`; açılışta eylem uygulanır ve parametre `replace` ile silinir. Android
   ve masaüstü Chrome/Edge'de çalışır; iOS manifest kısayollarını desteklemiyor. İkonlar `public/shortcut-*.png` (192 px).
