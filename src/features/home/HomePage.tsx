@@ -4,6 +4,7 @@ import { useCategories, useExpensesBetween, useLedger, useRecentExpenses } from 
 import { addMonths, firstDayOfMonth, toEpochDay } from "../../domain/dates";
 import { budgetRatio, monthlyBudget, monthToDate } from "../../domain/expenses";
 import { greeting, monthFrom, relativeDay } from "../../domain/format";
+import { installmentLabel } from "../../domain/installments";
 import { CategoryIcon } from "../../ui/categoryIcons";
 import { ChevronRightIcon, EyeIcon, EyeOffIcon } from "../../ui/icons";
 import { usePrivacy, useMoney } from "../../ui/privacy";
@@ -36,7 +37,7 @@ export function HomePage() {
   const view = useAssets();
   const ledger = useLedger();
   const categories = useCategories();
-  const recent = useRecentExpenses(3);
+  const recent = useRecentExpenses(3, today);
   const { openNew, openEdit } = useQuickAdd();
   const sheets = useAssetSheets();
 
@@ -138,7 +139,10 @@ export function HomePage() {
                         {cat?.name ?? "Kategori"}
                         {e.note ? ` · ${e.note}` : ""}
                       </span>
-                      <span className="truncate text-label text-muted">{relativeDay(e.date, today)}</span>
+                      <span className="truncate text-label text-muted">
+                        {relativeDay(e.date, today)}
+                        {e.installment ? ` · ${installmentLabel(e.installment)}` : ""}
+                      </span>
                     </span>
                     <span className="text-body font-bold">{money.hidden ? money.tl(e.amount) : money.tl(-e.amount)}</span>
                   </button>

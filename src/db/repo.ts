@@ -4,6 +4,7 @@ import { findOversell, transferAmount } from "../domain/gold";
 import type { Kurus } from "../domain/money";
 import { allocatedTotal, assertPots, planWithdrawal, potBalances, validateWithdrawalSplit, type PotDraw } from "../domain/pots";
 import { accountFlows, estimateBalance, type Flow } from "../domain/returns";
+import { installmentDates, splitInstallments } from "../domain/installments";
 import {
   BalanceSnapshot,
   Category,
@@ -37,7 +38,9 @@ export type RepoErrorCode =
   | "potArchived"
   | "goldOversell"
   | "linkedRecord"
-  | "invalidOrder";
+  | "invalidOrder"
+  | "invalidInstallment"
+  | "installmentPlan";
 
 export class RepoError extends Error {
   constructor(
@@ -239,25 +242,59 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
     if (cat.archived) throw new RepoError("categoryArchived", "Silinmiş kategoriye harcama eklenemez.");
   }
 
-  async function addExpense(input: {
+  type ExpenseInput = {
     date: Day;
+    /** Taksitli alışverişte toplam tutar. */
     amount: Kurus;
     categoryId: string;
     note?: string;
     source?: Expense["source"];
-  }): Promise<Expense> {
-    const row = Expense.parse({ id: uuid(), ...input, note: input.note?.trim() || undefined });
-    assertNotFuture(row.date);
+    /** Taksit sayısı; 1 ya da verilmezse tek çekim. */
+    installments?: number;
+  };
+
+  /** Girdiyi satırlara çevirir: tek çekimde bir satır, taksitte her ay için bir satır. */
+  function expenseRows(input: ExpenseInput): Expense[] {
+    const note = input.note?.trim() || undefined;
+    const count = input.installments ?? 1;
+    const base = { categoryId: input.categoryId, note, source: input.source };
+    if (count <= 1) return [Expense.parse({ id: uuid(), date: input.date, amount: input.amount, ...base })];
+    let parts: Kurus[];
+    try {
+      parts = splitInstallments(input.amount, count);
+    } catch (e) {
+      throw new RepoError("invalidInstallment", "Taksit sayısı ya da tutar geçersiz.", { reason: (e as Error).message });
+    }
+    const planId = uuid();
+    const dates = installmentDates(input.date, count);
+    return parts.map((amount, i) =>
+      Expense.parse({ id: uuid(), date: dates[i], amount, ...base, installment: { planId, index: i + 1, count, total: input.amount } }),
+    );
+  }
+
+  /** Bir harcamanın ait olduğu bütün satırlar: taksitliyse planın tamamı, sıraya göre. */
+  async function planOf(row: Expense): Promise<Expense[]> {
+    if (!row.installment) return [row];
+    const planId = row.installment.planId;
+    const rows = await db.expenses.filter((e) => e.installment?.planId === planId).toArray();
+    return rows.sort((a, b) => a.installment!.index - b.installment!.index);
+  }
+
+  async function addExpense(input: ExpenseInput): Promise<Expense> {
+    const rows = expenseRows(input);
+    // Yalnızca ilk taksit bugüne kadar olmalı; sonrakiler planın geleceğidir.
+    assertNotFuture(rows[0]!.date);
     return db.transaction("rw", [db.categories, db.expenses], async () => {
-      await assertActiveCategory(row.categoryId);
-      await db.expenses.add(row);
-      return row;
+      await assertActiveCategory(input.categoryId);
+      await db.expenses.bulkAdd(rows);
+      return rows[0]!;
     });
   }
 
   async function updateExpense(id: string, patch: Partial<Pick<Expense, "date" | "amount" | "categoryId" | "note">>) {
     return db.transaction("rw", [db.categories, db.expenses], async () => {
       const current = await getOrThrow(db.expenses, id, "Harcama");
+      if (current.installment) throw new RepoError("installmentPlan", "Taksitli harcama plan olarak düzenlenir.");
       const row = Expense.parse({ ...current, ...patch });
       assertNotFuture(row.date);
       if (row.categoryId !== current.categoryId) await assertActiveCategory(row.categoryId);
@@ -266,8 +303,39 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
     });
   }
 
-  async function deleteExpense(id: string) {
-    await db.expenses.delete(id);
+  /**
+   * Harcamayı yeniden yazar; tek çekim ↔ taksit geçişi ve taksit sayısı değişimi dahil.
+   * Taksitli satırda `input.date` planın ilk taksitinin tarihi, `amount` toplamdır.
+   */
+  async function replaceExpense(id: string, input: ExpenseInput): Promise<Expense> {
+    const rows = expenseRows(input);
+    assertNotFuture(rows[0]!.date);
+    return db.transaction("rw", [db.categories, db.expenses], async () => {
+      const current = await getOrThrow(db.expenses, id, "Harcama");
+      if (input.categoryId !== current.categoryId) await assertActiveCategory(input.categoryId);
+      const old = await planOf(current);
+      await db.expenses.bulkDelete(old.map((r) => r.id));
+      // Tek çekim kalırsa kimliği korunur.
+      if (rows.length === 1 && !current.installment) rows[0] = { ...rows[0]!, id: current.id };
+      await db.expenses.bulkAdd(rows);
+      return rows[0]!;
+    });
+  }
+
+  /** Taksitli satırın bütün planı (düzenleme ekranı için). */
+  async function getExpensePlan(id: string): Promise<Expense[]> {
+    return planOf(await getOrThrow(db.expenses, id, "Harcama"));
+  }
+
+  /** Siler; taksitli bir satır planın tamamını siler (toplam yarım kalmasın). Silinen satır sayısını döner. */
+  async function deleteExpense(id: string): Promise<number> {
+    return db.transaction("rw", db.expenses, async () => {
+      const current = await db.expenses.get(id);
+      if (!current) return 0;
+      const rows = await planOf(current);
+      await db.expenses.bulkDelete(rows.map((r) => r.id));
+      return rows.length;
+    });
   }
 
   // ───────────────────────── bakiye ve fiyat girişleri ─────────────────────────
@@ -563,6 +631,8 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
     deleteCategory,
     addExpense,
     updateExpense,
+    replaceExpense,
+    getExpensePlan,
     deleteExpense,
     setBalance,
     previewBalance,

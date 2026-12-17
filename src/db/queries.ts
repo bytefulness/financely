@@ -30,8 +30,13 @@ export function useExpensesBetween(from: Day, to: Day) {
   return useCachedLiveQuery(`expenses:${from}:${to}`, () => db.expenses.where("date").between(from, to, true, true).toArray(), [from, to]);
 }
 
-export function useRecentExpenses(limit: number) {
-  return useCachedLiveQuery(`recent:${limit}`, () => db.expenses.orderBy("date").reverse().limit(limit).toArray(), [limit]);
+/** Bugüne kadarki son harcamalar; gelecek aylara yazılmış taksitler hariç. */
+export function useRecentExpenses(limit: number, today: Day) {
+  return useCachedLiveQuery(
+    `recent:${limit}:${today}`,
+    () => db.expenses.where("date").belowOrEqual(today).reverse().limit(limit).toArray(),
+    [limit, today],
+  );
 }
 
 export function useFirstExpenseDay() {

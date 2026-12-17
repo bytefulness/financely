@@ -1,9 +1,11 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ZodError } from "zod";
 import { RepoError, repo } from "../../db";
 import { useCategories, useExpensesBetween } from "../../db/queries";
 import { firstDayOfMonth, lastDayOfMonth, monthOf } from "../../domain/dates";
 import { budgetCrossing, monthlyBudget, totalOf } from "../../domain/expenses";
+import { INSTALLMENT_OPTIONS, splitInstallments } from "../../domain/installments";
+import { formatTL } from "../../domain/money";
 import type { Expense } from "../../domain/schemas";
 import { amountValueFromKurus, amountValueToKurus, displayAmount } from "../../ui/amountInput";
 import { CategoryIcon } from "../../ui/categoryIcons";
@@ -35,7 +37,11 @@ export function QuickAddProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider value={api}>
       {children}
-      <Sheet open={state.open} onClose={close} title={state.editing ? "Harcamayı düzenle" : "Harcama ekle"}>
+      <Sheet
+        open={state.open}
+        onClose={close}
+        title={state.editing ? (state.editing.installment ? "Taksitli harcamayı düzenle" : "Harcamayı düzenle") : "Harcama ekle"}
+      >
         <QuickAddForm key={state.key} editing={state.editing} onDone={close} />
       </Sheet>
     </Ctx.Provider>
@@ -53,7 +59,11 @@ function QuickAddForm({ editing, onDone }: { editing: Expense | null; onDone: ()
   const categories = useCategories();
   const active = useMemo(() => (categories ?? []).filter((c) => !c.archived), [categories]);
 
-  const [amount, setAmount] = useState(editing ? amountValueFromKurus(editing.amount) : "0");
+  const plan = editing?.installment;
+  // Taksitli satırda tutar planın toplamı, tarih ilk taksitin tarihidir.
+  const [amount, setAmount] = useState(editing ? amountValueFromKurus(plan ? plan.total : editing.amount) : "0");
+  const [count, setCount] = useState<number>(plan?.count ?? 1);
+  const [countOpen, setCountOpen] = useState(false);
   const [categoryId, setCategoryId] = useState<string | null>(editing?.categoryId ?? null);
   const [date, setDate] = useState(editing?.date ?? today);
   const [note, setNote] = useState(editing?.note ?? "");
@@ -61,6 +71,15 @@ function QuickAddForm({ editing, onDone }: { editing: Expense | null; onDone: ()
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  useEffect(() => {
+    if (!editing?.installment || editing.installment.index === 1) return;
+    let live = true;
+    void repo.getExpensePlan(editing.id).then((rows) => live && rows[0] && setDate(rows[0].date));
+    return () => {
+      live = false;
+    };
+  }, [editing]);
 
   const selected = categoryId ?? active[0]?.id ?? null;
   const kurus = amountValueToKurus(amount);
@@ -73,16 +92,24 @@ function QuickAddForm({ editing, onDone }: { editing: Expense | null; onDone: ()
       setError("Tutar sıfırdan büyük olmalı.");
       return;
     }
+    if (kurus < count) {
+      setError("Tutar bu kadar taksite bölünemeyecek kadar küçük.");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
       const input = { date, amount: kurus, categoryId: selected, note: note.trim() || undefined };
-      // Kayıt ayın toplamını bütçe eşiğinin üstüne taşıyor mu? (düzenlemede eski tutar düşülür)
-      const before = totalOf((monthExpenses ?? []).filter((e) => e.id !== editing?.id));
-      const crossing = budgetCrossing(before, before + kurus, monthlyBudget(categories ?? []));
-      if (editing) await repo.updateExpense(editing.id, input);
-      else await repo.addExpense(input);
-      const saved = editing ? "Harcama güncellendi" : "Harcama kaydedildi";
+      // Kayıt ayın toplamını bütçe eşiğinin üstüne taşıyor mu? Bu aya yalnızca ilk taksit düşer;
+      // düzenlemede eski satır (ya da planın bu aydaki taksiti) çıkarılır.
+      const planId = editing?.installment?.planId;
+      const before = totalOf((monthExpenses ?? []).filter((e) => e.id !== editing?.id && (!planId || e.installment?.planId !== planId)));
+      const thisMonth = splitInstallments(kurus, count)[0]!;
+      const crossing = budgetCrossing(before, before + thisMonth, monthlyBudget(categories ?? []));
+      const full = { ...input, installments: count };
+      if (editing) await repo.replaceExpense(editing.id, full);
+      else await repo.addExpense(full);
+      const saved = (editing ? "Harcama güncellendi" : "Harcama kaydedildi") + (count > 1 ? ` · ${count} taksit` : "");
       if (crossing === "over") toast(`${saved} · aylık bütçe aşıldı`, "warn");
       else if (crossing === "near") toast(`${saved} · bütçenin %90'ı doldu`, "warn");
       else toast(saved, "success");
@@ -96,8 +123,8 @@ function QuickAddForm({ editing, onDone }: { editing: Expense | null; onDone: ()
 
   async function remove() {
     if (!editing) return;
-    await repo.deleteExpense(editing.id);
-    toast("Harcama silindi", "remove");
+    const n = await repo.deleteExpense(editing.id);
+    toast(n > 1 ? `Taksitli harcama silindi · ${n} taksit` : "Harcama silindi", "remove");
     onDone();
   }
 
@@ -107,6 +134,7 @@ function QuickAddForm({ editing, onDone }: { editing: Expense | null; onDone: ()
         <span className="text-[24px] font-bold text-[#9A97AE]">₺</span>
         <span className="text-[46px] leading-none font-extrabold tracking-[-0.03em]">{displayAmount(amount)}</span>
       </output>
+      {count > 1 && <InstallmentHint total={kurus} count={count} />}
 
       <div role="radiogroup" aria-label="Kategori" className="grid grid-cols-4 gap-2">
         {active.map((c) => {
@@ -143,7 +171,40 @@ function QuickAddForm({ editing, onDone }: { editing: Expense | null; onDone: ()
             + Not
           </button>
         )}
+        <button
+          type="button"
+          onClick={() => setCountOpen((o) => !o)}
+          aria-expanded={countOpen}
+          className={cx(
+            "h-9 rounded-full px-3.5 text-[13px] font-semibold",
+            count > 1 ? "bg-ink text-white" : "border border-line bg-surface",
+          )}
+        >
+          {count > 1 ? `${count} taksit` : "Taksit"}
+        </button>
       </div>
+      {countOpen && (
+        <div role="radiogroup" aria-label="Taksit sayısı" className="-mt-1 flex gap-1.5 overflow-x-auto [scrollbar-width:none]">
+          {INSTALLMENT_OPTIONS.map((n) => (
+            <button
+              key={n}
+              type="button"
+              role="radio"
+              aria-checked={count === n}
+              onClick={() => {
+                setCount(n);
+                setCountOpen(false);
+              }}
+              className={cx(
+                "h-9 flex-none rounded-full px-3 text-[13px] font-semibold",
+                count === n ? "bg-accent text-white" : "bg-accent-soft text-accent-ink",
+              )}
+            >
+              {n === 1 ? "Tek çekim" : n}
+            </button>
+          ))}
+        </div>
+      )}
       {noteOpen && (
         <input
           aria-label="Not"
@@ -164,20 +225,34 @@ function QuickAddForm({ editing, onDone }: { editing: Expense | null; onDone: ()
       </PrimaryButton>
       {editing && (
         <button type="button" onClick={() => setConfirmDelete(true)} className="-mt-1 h-11 text-[14px] font-bold text-accent-ink">
-          Harcamayı sil
+          {plan ? `Taksitli harcamayı sil (${plan.count} taksit)` : "Harcamayı sil"}
         </button>
       )}
 
       <ConfirmSheet
         open={confirmDelete}
-        title="Harcama silinsin mi?"
+        title={plan ? "Taksitli harcama silinsin mi?" : "Harcama silinsin mi?"}
         confirmLabel="Sil"
         onConfirm={remove}
         onClose={() => setConfirmDelete(false)}
       >
-        Bu işlem geri alınamaz.
+        {plan ? `Planın ${plan.count} taksitinin tamamı silinir. ` : ""}Bu işlem geri alınamaz.
       </ConfirmSheet>
     </>
   );
 }
 
+
+/** "6 taksit × ₺2.000 · ilki bu tarihte, sonrakiler her ayın 1'inde" */
+function InstallmentHint({ total, count }: { total: number; count: number }) {
+  if (total < count) return null;
+  const parts = splitInstallments(total, count);
+  const first = parts[0]!;
+  const rest = parts[1]!;
+  return (
+    <p className="-mt-2 text-center text-label font-semibold text-muted">
+      {count} taksit × {formatTL(rest)}
+      {first !== rest ? ` (ilki ${formatTL(first)})` : ""} · sonrakiler her ayın 1'inde
+    </p>
+  );
+}
