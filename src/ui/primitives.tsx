@@ -181,3 +181,19 @@ export function ErrorText({ children }: { children: ReactNode }) {
     </p>
   );
 }
+
+/** Aç/kapa anahtarı. */
+export function Switch({ on, onChange, label }: { on: boolean; onChange: (on: boolean) => void; label: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      onClick={() => onChange(!on)}
+      className={cx("relative h-8 w-[52px] flex-none rounded-full transition-colors", on ? "bg-accent" : "bg-line")}
+    >
+      <span className={cx("absolute top-1 left-1 size-6 rounded-full bg-white shadow transition-transform", on && "translate-x-5")} />
+    </button>
+  );
+}

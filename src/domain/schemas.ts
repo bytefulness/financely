@@ -48,8 +48,30 @@ export const Expense = z.object({
     })
     .refine((i) => i.index <= i.count, "Taksit sırası sayıyı aşamaz")
     .optional(),
+  /** Düzenli ödemeden eklendiyse ödemenin kimliği. */
+  recurringId: Id.optional(),
 });
 export type Expense = z.infer<typeof Expense>;
+
+const Month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
+
+/**
+ * Düzenli ödeme (kira, abonelik, fatura): her ay `day`. günü (kısa ayda ayın son günü)
+ * `amount` tutarında harcama doğar. `lastMonth` en son eklenen ya da atlanan ay; ondan
+ * sonraki aylar sırayla bekler. `auto` ise vadesi gelen ay sormadan eklenir.
+ */
+export const Recurring = z.object({
+  id: Id,
+  name: z.string().trim().min(1).max(32),
+  amount: Kurus.positive(),
+  categoryId: Id,
+  day: z.number().int().min(1).max(31),
+  startMonth: Month,
+  lastMonth: Month.nullable(),
+  auto: z.boolean(),
+  createdAt: z.number().int().nonnegative(),
+});
+export type Recurring = z.infer<typeof Recurring>;
 
 export const Account = z.object({
   id: Id,

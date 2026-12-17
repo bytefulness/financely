@@ -1,6 +1,7 @@
 import { Link, Outlet, createRootRoute, useRouterState } from "@tanstack/react-router";
 import { AssetSheetsProvider } from "../features/assets/AssetSheets";
 import { QuickAddProvider, useQuickAdd } from "../features/quick-add/QuickAdd";
+import { useAutoRecurring } from "../features/recurring/useAutoRecurring";
 import { PillNav } from "../ui/PillNav";
 import { Toaster } from "../ui/Toast";
 
@@ -15,6 +16,7 @@ const TAB_PATHS = new Set(["/", "/harcamalar", "/varliklar", "/ayarlar"]);
 function RootLayout() {
   const path = useRouterState({ select: (s) => s.location.pathname.replace(/\/+$/, "") || "/" });
   const tabs = TAB_PATHS.has(path);
+  useAutoRecurring();
   return (
     <QuickAddProvider>
       <AssetSheetsProvider>

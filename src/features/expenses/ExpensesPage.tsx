@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useMemo } from "react";
-import { useCategories, useExpensesBetween, useFirstExpenseDay } from "../../db/queries";
+import { useCategories, useExpensesBetween, useFirstExpenseDay, useRecurring } from "../../db/queries";
+import { monthlyTotal } from "../../domain/recurring";
 import { periodOf, periodRange } from "../../domain/cycle";
 import { addMonths, type MonthKey } from "../../domain/dates";
 import { periodSpan, useCutoff } from "../../ui/cycle";
@@ -27,6 +28,7 @@ export function ExpensesPage({ month, onMonthChange }: { month: MonthKey; onMont
   const categories = useCategories();
   const expenses = useExpensesBetween(range.from, range.to);
   const firstDay = useFirstExpenseDay();
+  const recurring = useRecurring();
 
   const catById = useMemo(() => new Map((categories ?? []).map((c) => [c.id, c])), [categories]);
   const total = totalOf(expenses ?? []);
@@ -120,6 +122,18 @@ export function ExpensesPage({ month, onMonthChange }: { month: MonthKey; onMont
           </ul>
         )}
       </Card>
+
+      <Link to="/harcamalar/duzenli" className="flex min-h-[60px] items-center gap-3 rounded-card bg-surface px-[18px] shadow-soft">
+        <span className="flex min-w-0 flex-1 flex-col gap-px">
+          <span className="text-[15px] font-bold">Düzenli ödemeler</span>
+          <span className="truncate text-label text-muted">
+            {recurring && recurring.length > 0
+              ? `${recurring.length} ödeme · ayda ${money.tl(monthlyTotal(recurring))}`
+              : "Kira, abonelik, fatura ekle"}
+          </span>
+        </span>
+        <ChevronRightIcon size={16} />
+      </Link>
 
       <ExpenseList expenses={expenses ?? []} catById={catById} />
     </div>

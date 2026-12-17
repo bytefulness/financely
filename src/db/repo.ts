@@ -5,6 +5,7 @@ import type { Kurus } from "../domain/money";
 import { allocatedTotal, assertPots, planWithdrawal, potBalances, validateWithdrawalSplit, type PotDraw } from "../domain/pots";
 import { accountFlows, estimateBalance, type Flow } from "../domain/returns";
 import { installmentDates, splitInstallments } from "../domain/installments";
+import { firstMonth, nextMonth, pendingOccurrences, type Occurrence } from "../domain/recurring";
 import {
   BalanceSnapshot,
   Category,
@@ -14,6 +15,7 @@ import {
   Movement,
   Pot,
   PotAllocation,
+  Recurring,
   type Account,
 } from "../domain/schemas";
 import type { FinansDB } from "./db";
@@ -40,7 +42,8 @@ export type RepoErrorCode =
   | "linkedRecord"
   | "invalidOrder"
   | "invalidInstallment"
-  | "installmentPlan";
+  | "installmentPlan"
+  | "recurringOrder";
 
 export class RepoError extends Error {
   constructor(
@@ -226,10 +229,11 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
   /** Kategori arşivlenir, harcamaları "Diğer"e taşınır. "Diğer" silinemez. */
   async function deleteCategory(id: string): Promise<{ movedExpenses: number }> {
     if (id === OTHER_CATEGORY_ID) throw new RepoError("otherCategoryLocked", "“Diğer” kategorisi silinemez.");
-    return db.transaction("rw", [db.categories, db.expenses], async () => {
+    return db.transaction("rw", [db.categories, db.expenses, db.recurring], async () => {
       const current = await getOrThrow(db.categories, id, "Kategori");
       if (current.archived) return { movedExpenses: 0 };
       const movedExpenses = await db.expenses.where("categoryId").equals(id).modify({ categoryId: OTHER_CATEGORY_ID });
+      await db.recurring.filter((r) => r.categoryId === id).modify({ categoryId: OTHER_CATEGORY_ID });
       await db.categories.update(id, { archived: true });
       return { movedExpenses };
     });
@@ -337,6 +341,87 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
       const rows = await planOf(current);
       await db.expenses.bulkDelete(rows.map((r) => r.id));
       return rows.length;
+    });
+  }
+
+  // ───────────────────────── düzenli ödemeler ─────────────────────────
+
+  type RecurringInput = Pick<Recurring, "name" | "amount" | "categoryId" | "day" | "auto">;
+
+  /** İlk ay: bu ayın vadesi geçtiyse gelecek ay (geçmiş ödeme iki kez sayılmasın). */
+  async function addRecurring(input: RecurringInput): Promise<Recurring> {
+    const row = Recurring.parse({
+      id: uuid(),
+      ...input,
+      startMonth: firstMonth(input.day, today()),
+      lastMonth: null,
+      createdAt: Date.now(),
+    });
+    return db.transaction("rw", [db.categories, db.recurring], async () => {
+      await assertActiveCategory(row.categoryId);
+      await db.recurring.add(row);
+      return row;
+    });
+  }
+
+  /** Gün değişirse işlenmemiş aylar yeni güne göre beklemeye girer; işlenmişler aynı kalır. */
+  async function updateRecurring(id: string, patch: Partial<RecurringInput>): Promise<Recurring> {
+    return db.transaction("rw", [db.categories, db.recurring], async () => {
+      const current = await getOrThrow(db.recurring, id, "Düzenli ödeme");
+      const row = Recurring.parse({ ...current, ...patch });
+      if (row.categoryId !== current.categoryId) await assertActiveCategory(row.categoryId);
+      await db.recurring.put(row);
+      return row;
+    });
+  }
+
+  /** Ödeme silinir; daha önce eklenmiş harcamalar kalır. */
+  async function deleteRecurring(id: string): Promise<void> {
+    await db.recurring.delete(id);
+  }
+
+  /** Aylar sırayla işlenir: yalnızca sıradaki bekleyen ay eklenebilir ya da atlanabilir. */
+  function assertNext(r: Recurring, month: string): Occurrence {
+    const next = pendingOccurrences(r, today())[0];
+    if (!next || next.month !== month) {
+      throw new RepoError("recurringOrder", "Bu ay için ödeme beklemiyor.", { month, next: next?.month ?? nextMonth(r) });
+    }
+    return next;
+  }
+
+  /** Sıradaki bekleyen ayı harcama olarak ekler. Tutar o ay için değiştirilebilir (fatura). */
+  async function confirmRecurring(id: string, month: string, amount?: Kurus): Promise<Expense> {
+    return db.transaction("rw", [db.categories, db.expenses, db.recurring], async () => {
+      const r = await getOrThrow(db.recurring, id, "Düzenli ödeme");
+      const occ = assertNext(r, month);
+      let categoryId = r.categoryId;
+      const cat = await db.categories.get(categoryId);
+      if (!cat || cat.archived) categoryId = OTHER_CATEGORY_ID;
+      const row = Expense.parse({ id: uuid(), date: occ.date, amount: amount ?? r.amount, categoryId, note: r.name, recurringId: r.id });
+      await db.expenses.add(row);
+      await db.recurring.update(id, { lastMonth: month });
+      return row;
+    });
+  }
+
+  /** Sıradaki bekleyen ayı harcama eklemeden geçer. */
+  async function skipRecurring(id: string, month: string): Promise<void> {
+    await db.transaction("rw", db.recurring, async () => {
+      const r = await getOrThrow(db.recurring, id, "Düzenli ödeme");
+      assertNext(r, month);
+      await db.recurring.update(id, { lastMonth: month });
+    });
+  }
+
+  /** "Otomatik ekle" açık ödemelerin vadesi gelen bütün aylarını ekler. Eklenen harcamaları döner. */
+  async function runAutoRecurring(): Promise<Expense[]> {
+    return db.transaction("rw", [db.categories, db.expenses, db.recurring], async () => {
+      const added: Expense[] = [];
+      for (const r of await db.recurring.toArray()) {
+        if (!r.auto) continue;
+        for (const occ of pendingOccurrences(r, today())) added.push(await confirmRecurring(r.id, occ.month));
+      }
+      return added;
     });
   }
 
@@ -636,6 +721,12 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
     replaceExpense,
     getExpensePlan,
     deleteExpense,
+    addRecurring,
+    updateRecurring,
+    deleteRecurring,
+    confirmRecurring,
+    skipRecurring,
+    runAutoRecurring,
     setBalance,
     previewBalance,
     deleteSnapshot,

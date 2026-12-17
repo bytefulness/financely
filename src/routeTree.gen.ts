@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AyarlarRouteImport } from './routes/ayarlar'
 import { Route as HarcamalarIndexRouteImport } from './routes/harcamalar/index'
+import { Route as HarcamalarDuzenliRouteImport } from './routes/harcamalar/duzenli'
 import { Route as HarcamalarKategorilerRouteImport } from './routes/harcamalar/kategoriler'
 import { Route as VarliklarIndexRouteImport } from './routes/varliklar/index'
 import { Route as VarliklarHesapRouteImport } from './routes/varliklar/hesap'
@@ -31,6 +32,11 @@ const AyarlarRoute = AyarlarRouteImport.update({
 const HarcamalarIndexRoute = HarcamalarIndexRouteImport.update({
   id: '/harcamalar/',
   path: '/harcamalar/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HarcamalarDuzenliRoute = HarcamalarDuzenliRouteImport.update({
+  id: '/harcamalar/duzenli',
+  path: '/harcamalar/duzenli',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HarcamalarKategorilerRoute = HarcamalarKategorilerRouteImport.update({
@@ -62,6 +68,7 @@ const HarcamalarRaporAyRoute = HarcamalarRaporAyRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/ayarlar': typeof AyarlarRoute
+  '/harcamalar/duzenli': typeof HarcamalarDuzenliRoute
   '/harcamalar/kategoriler': typeof HarcamalarKategorilerRoute
   '/varliklar/hesap': typeof VarliklarHesapRoute
   '/varliklar/ozet': typeof VarliklarOzetRoute
@@ -72,6 +79,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/ayarlar': typeof AyarlarRoute
+  '/harcamalar/duzenli': typeof HarcamalarDuzenliRoute
   '/harcamalar/kategoriler': typeof HarcamalarKategorilerRoute
   '/varliklar/hesap': typeof VarliklarHesapRoute
   '/varliklar/ozet': typeof VarliklarOzetRoute
@@ -83,6 +91,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/ayarlar': typeof AyarlarRoute
+  '/harcamalar/duzenli': typeof HarcamalarDuzenliRoute
   '/harcamalar/kategoriler': typeof HarcamalarKategorilerRoute
   '/varliklar/hesap': typeof VarliklarHesapRoute
   '/varliklar/ozet': typeof VarliklarOzetRoute
@@ -95,6 +104,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/ayarlar'
+    | '/harcamalar/duzenli'
     | '/harcamalar/kategoriler'
     | '/varliklar/hesap'
     | '/varliklar/ozet'
@@ -105,6 +115,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/ayarlar'
+    | '/harcamalar/duzenli'
     | '/harcamalar/kategoriler'
     | '/varliklar/hesap'
     | '/varliklar/ozet'
@@ -115,6 +126,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/ayarlar'
+    | '/harcamalar/duzenli'
     | '/harcamalar/kategoriler'
     | '/varliklar/hesap'
     | '/varliklar/ozet'
@@ -126,6 +138,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AyarlarRoute: typeof AyarlarRoute
+  HarcamalarDuzenliRoute: typeof HarcamalarDuzenliRoute
   HarcamalarKategorilerRoute: typeof HarcamalarKategorilerRoute
   VarliklarHesapRoute: typeof VarliklarHesapRoute
   VarliklarOzetRoute: typeof VarliklarOzetRoute
@@ -155,6 +168,13 @@ declare module '@tanstack/react-router' {
       path: '/harcamalar'
       fullPath: '/harcamalar/'
       preLoaderRoute: typeof HarcamalarIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/harcamalar/duzenli': {
+      id: '/harcamalar/duzenli'
+      path: '/harcamalar/duzenli'
+      fullPath: '/harcamalar/duzenli'
+      preLoaderRoute: typeof HarcamalarDuzenliRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/harcamalar/kategoriler': {
@@ -198,6 +218,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AyarlarRoute: AyarlarRoute,
+  HarcamalarDuzenliRoute: HarcamalarDuzenliRoute,
   HarcamalarKategorilerRoute: HarcamalarKategorilerRoute,
   VarliklarHesapRoute: VarliklarHesapRoute,
   VarliklarOzetRoute: VarliklarOzetRoute,

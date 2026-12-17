@@ -389,3 +389,59 @@ describe("kumbaralar", () => {
     await rejects(repo.deposit({ date: TODAY, amount: 100, potId: tatil }), "potArchived");
   });
 });
+
+describe("düzenli ödemeler", () => {
+  let now = TODAY;
+  let r: Repo;
+  beforeEach(() => {
+    now = TODAY;
+    r = createRepo(db, { today: () => now });
+  });
+  const category = async () => (await db.categories.orderBy("order").first())!.id;
+
+  it("vadesi geçmiş ay gelecek aydan başlar; vadesi gelince beklemeye girer ve eklenir", async () => {
+    const rent = await r.addRecurring({ name: "Kira", amount: TL(20_000), categoryId: await category(), day: 5, auto: false });
+    expect(rent.startMonth).toBe("2027-01");
+    await expect(r.confirmRecurring(rent.id, "2027-01")).rejects.toMatchObject({ code: "recurringOrder" });
+
+    now = "2027-02-10";
+    await expect(r.confirmRecurring(rent.id, "2027-02")).rejects.toMatchObject({ code: "recurringOrder" });
+    const jan = await r.confirmRecurring(rent.id, "2027-01");
+    expect(jan).toMatchObject({ date: "2027-01-05", amount: TL(20_000), note: "Kira", recurringId: rent.id });
+    await r.skipRecurring(rent.id, "2027-02");
+    expect((await db.recurring.get(rent.id))!.lastMonth).toBe("2027-02");
+    expect(await db.expenses.where("date").between("2027-01-01", "2027-03-01").count()).toBe(1);
+  });
+
+  it("fatura tutarı o ay için değiştirilebilir", async () => {
+    const bill = await r.addRecurring({ name: "Elektrik", amount: TL(800), categoryId: await category(), day: 20, auto: false });
+    expect(bill.startMonth).toBe("2026-12");
+    now = "2026-12-20";
+    expect((await r.confirmRecurring(bill.id, "2026-12", TL(912.4))).amount).toBe(TL(912.4));
+  });
+
+  it("otomatik olanlar vadesi gelen bütün aylar için bir kez eklenir", async () => {
+    const sub = await r.addRecurring({ name: "Müzik", amount: TL(60), categoryId: await category(), day: 31, auto: true });
+    await r.addRecurring({ name: "Elle", amount: TL(10), categoryId: await category(), day: 1, auto: false });
+    now = "2027-03-01";
+    const added = await r.runAutoRecurring();
+    expect(added.map((e) => e.date)).toEqual(["2026-12-31", "2027-01-31", "2027-02-28"]);
+    expect(await r.runAutoRecurring()).toEqual([]);
+    expect((await db.recurring.get(sub.id))!.lastMonth).toBe("2027-02");
+  });
+
+  it("kategori silinince ödeme Diğer'e geçer; silinen ödemenin harcamaları kalır", async () => {
+    const cat = await category();
+    const gym = await r.addRecurring({ name: "Spor", amount: TL(900), categoryId: cat, day: 17, auto: false });
+    await r.confirmRecurring(gym.id, "2026-12");
+    await r.deleteCategory(cat);
+    expect((await db.recurring.get(gym.id))!.categoryId).toBe(OTHER_CATEGORY_ID);
+    await r.deleteRecurring(gym.id);
+    expect(await db.expenses.filter((e) => e.recurringId === gym.id).count()).toBe(1);
+  });
+
+  it("geçersiz girdi reddedilir", async () => {
+    await expect(r.addRecurring({ name: "", amount: TL(1), categoryId: await category(), day: 1, auto: false })).rejects.toBeInstanceOf(ZodError);
+    await expect(r.addRecurring({ name: "X", amount: TL(1), categoryId: await category(), day: 32, auto: false })).rejects.toBeInstanceOf(ZodError);
+  });
+});
