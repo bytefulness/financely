@@ -1,0 +1,140 @@
+import { z } from "zod";
+import { isValidDay } from "./dates";
+
+// Zod'un `new Function` ile hızlandırmasını kapat: yayındaki CSP eval'e izin vermiyor ve
+// deneme bile konsola ihlal raporu düşürüyor. Şemalar oluşturulmadan önce çalışmalı;
+// backup.ts'teki şemalar da bu modülü içe aktardığı için sonradan oluşur.
+z.config({ jitless: true });
+
+/**
+ * Yalnızca olaylar ve kullanıcının girdiği değerler saklanır. Bakiye, getiri,
+ * oran, altın değeri ve kumbara boşluğu her okumada bunlardan hesaplanır.
+ * Tutarlar kuruş cinsinden tamsayı, tarihler YYYY-MM-DD.
+ */
+
+export const Id = z.uuid();
+export const Day = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine(isValidDay, "Geçersiz tarih");
+export const Kurus = z.number().int();
+/** Gram miktarı: sonlu ve sıfırdan farklı. */
+const Grams = z.number().finite();
+
+export const Category = z.object({
+  id: Id,
+  name: z.string().trim().min(1).max(32),
+  icon: z.string(),
+  order: z.number(),
+  monthlyBudget: Kurus.nonnegative().nullable(),
+  archived: z.boolean(), // silinen kategori arşivlenir, geçmiş bozulmaz
+});
+export type Category = z.infer<typeof Category>;
+
+export const Expense = z.object({
+  id: Id,
+  date: Day,
+  amount: Kurus.positive(),
+  categoryId: Id,
+  note: z.string().max(140).optional(),
+  source: z.enum(["manual", "statement"]).default("manual"),
+});
+export type Expense = z.infer<typeof Expense>;
+
+export const Account = z.object({
+  id: Id,
+  kind: z.enum(["profitShare", "gold"]),
+  name: z.string(),
+});
+export type Account = z.infer<typeof Account>;
+
+export const BalanceSnapshot = z.object({
+  id: Id,
+  accountId: Id,
+  date: Day,
+  balance: Kurus.nonnegative(),
+});
+export type BalanceSnapshot = z.infer<typeof BalanceSnapshot>;
+
+const Deposit = z.object({
+  type: z.literal("deposit"),
+  id: Id,
+  date: Day,
+  accountId: Id,
+  amount: Kurus.positive(),
+  potId: Id.nullable(),
+});
+const Withdraw = z.object({
+  type: z.literal("withdraw"),
+  id: Id,
+  date: Day,
+  accountId: Id,
+  amount: Kurus.positive(),
+  potId: Id.nullable(),
+});
+const Transfer = z
+  .object({
+    type: z.literal("transfer"),
+    id: Id,
+    date: Day,
+    fromAccountId: Id,
+    toAccountId: Id,
+    amount: Kurus.positive(),
+    goldGrams: Grams.positive().optional(),
+    pricePerGram: Kurus.positive().optional(),
+  })
+  .refine((t) => t.fromAccountId !== t.toAccountId, {
+    message: "Kaynak ve hedef hesap aynı olamaz",
+    path: ["toAccountId"],
+  })
+  .refine((t) => (t.goldGrams === undefined) === (t.pricePerGram === undefined), {
+    message: "Gram ve gram fiyatı birlikte girilmeli",
+    path: ["pricePerGram"],
+  });
+
+export const Movement = z.discriminatedUnion("type", [Deposit, Withdraw, Transfer]);
+export type Movement = z.infer<typeof Movement>;
+export type DepositMovement = z.infer<typeof Deposit>;
+export type WithdrawMovement = z.infer<typeof Withdraw>;
+export type TransferMovement = z.infer<typeof Transfer>;
+
+/** Aktarımdan bağımsız alım/satım da olabilir (ör. nakitle altın). Satışta gram negatif. */
+export const GoldTrade = z.object({
+  id: Id,
+  date: Day,
+  grams: Grams.refine((g) => g !== 0, "Gram sıfır olamaz"),
+  pricePerGram: Kurus.positive(),
+  movementId: Id.nullable(),
+});
+export type GoldTrade = z.infer<typeof GoldTrade>;
+
+export const GoldPrice = z.object({
+  id: Id,
+  date: Day,
+  pricePerGram: Kurus.positive(),
+});
+export type GoldPrice = z.infer<typeof GoldPrice>;
+
+/** Kumbara */
+export const Pot = z.object({
+  id: Id,
+  name: z.string().trim().min(1).max(32),
+  kind: z.enum(["saving", "purchase"]),
+  target: Kurus.positive(),
+  style: z.enum(["dark", "violet", "indigo"]),
+  accountId: Id,
+  archived: z.boolean(),
+  /** Oluşturulma anı (ms); kartlar bu sırayla dizilir. */
+  createdAt: z.number().int().nonnegative().optional(),
+});
+export type Pot = z.infer<typeof Pot>;
+
+/** Kumbaraya ekleme (+) ya da çıkarma (−). */
+export const PotAllocation = z.object({
+  id: Id,
+  date: Day,
+  potId: Id,
+  amount: Kurus.refine((n) => n !== 0, "Tutar sıfır olamaz"),
+  movementId: Id.nullable(),
+});
+export type PotAllocation = z.infer<typeof PotAllocation>;
