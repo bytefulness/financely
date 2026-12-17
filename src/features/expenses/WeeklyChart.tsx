@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import type { Day } from "../../domain/dates";
 import { projectWeeks, type WeekBucket } from "../../domain/expenses";
 import { shortDate } from "../../domain/format";
+import { feedback } from "../../ui/feedback";
 import { useMoney } from "../../ui/privacy";
 
 const ACCENT = "#6C4CF5";
@@ -52,10 +53,17 @@ function curve(pts: readonly { x: number; y: number }[]): string {
   return path;
 }
 
+/** "8–14 Ara"; ay değişiyorsa "29 Ara–4 Oca". */
+function weekRange(from: Day, to: Day): string {
+  return from.slice(0, 7) === to.slice(0, 7) ? `${Number(from.slice(8))}–${shortDate(to)}` : `${shortDate(from)}–${shortDate(to)}`;
+}
+
 /**
  * Haftalık harcama. Biten ve süren haftalar düz çizgi; bu ayın kalan haftaları,
  * bugüne kadarki günlük ortalamayla tahmin edilip kesikli çizilir. Hap en yüksek
- * haftayı gösterir; bir haftanın üstüne gelince ya da odaklanınca o haftaya geçer.
+ * haftayı gösterir. Parmakla basılı tutup yatay sürükleyince seçim haftadan haftaya
+ * kayar (her geçişte hafif titreşim); bırakınca seçili hafta kalır. Dikey kaydırma
+ * sayfaya bırakılır, uzun basış metin seçmez ya da menü açmaz.
  */
 export function WeeklyChart({ weeks, today }: { weeks: WeekBucket[]; today: Day }) {
   const money = useMoney();
@@ -64,8 +72,11 @@ export function WeeklyChart({ weeks, today }: { weeks: WeekBucket[]; today: Day 
   const known = data.filter((d) => !d.projected && d.status !== "future");
   const max = Math.max(1, ...data.map((d) => d.value));
   const peakIdx = known.some((d) => d.value > 0) ? data.indexOf(known.reduce((a, b) => (b.value > a.value ? b : a))) : -1;
-  const [hover, setHover] = useState<number | null>(null);
-  const active = hover ?? peakIdx;
+  const [picked, setPicked] = useState<number | null>(null);
+  const dragging = useRef(false);
+  // Gelecekteki (tahminsiz) haftalar seçilemez; hepsi sonda olduğu için üst sınır yeter.
+  const lastPickable = data.findLastIndex((d) => !(d.status === "future" && !d.projected));
+  const active = picked !== null && picked <= lastPickable ? picked : peakIdx;
 
   const step = (W - 2 * PAD) / Math.max(1, data.length - 1);
   const pts = data.map((d, i) => ({ x: PAD + i * step, y: BASE - (d.value / max) * (BASE - PEAK_Y) }));
@@ -76,9 +87,23 @@ export function WeeklyChart({ weeks, today }: { weeks: WeekBucket[]; today: Day 
 
   const a = active >= 0 ? data[active] : undefined;
   const ap = active >= 0 ? pts[active] : undefined;
-  const pillText = a ? (a.projected ? `≈ ${money.tl(a.value)}` : money.tl(a.value)) : "";
+  // Tahmin kuruşlu gösterilmez: tam liraya yuvarlanır.
+  const pillText = a ? (a.projected ? `≈ ${money.tl(Math.round(a.value / 100) * 100)}` : money.tl(a.value)) : "";
   const pillW = Math.max(56, pillText.length * 7.4 + 22);
   const pillX = ap ? Math.min(Math.max(ap.x - pillW / 2, 0), W - pillW) : 0;
+
+  const pick = (e: PointerEvent<SVGSVGElement>) => {
+    if (lastPickable < 0) return;
+    const x = e.clientX - e.currentTarget.getBoundingClientRect().left;
+    const i = Math.min(lastPickable, Math.max(0, Math.round((x - PAD) / step)));
+    if (i !== active) {
+      setPicked(i);
+      if (dragging.current && e.pointerType !== "mouse") feedback("tap");
+    }
+  };
+  const release = () => {
+    dragging.current = false;
+  };
 
   const peak = peakIdx >= 0 ? data[peakIdx] : undefined;
   const summary = peak
@@ -87,8 +112,27 @@ export function WeeklyChart({ weeks, today }: { weeks: WeekBucket[]; today: Day 
 
   return (
     <figure className="m-0">
-      <div ref={ref} className="w-full">
-        <svg width={W} height={H} aria-hidden="true" className="block overflow-visible" onPointerLeave={() => setHover(null)}>
+      <div ref={ref} className="w-full touch-pan-y select-none [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none]">
+        <svg
+          width={W}
+          height={H}
+          aria-hidden="true"
+          className="block cursor-pointer overflow-visible"
+          onPointerDown={(e) => {
+            dragging.current = true;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            pick(e);
+          }}
+          onPointerMove={(e) => {
+            if (dragging.current || e.pointerType === "mouse") pick(e);
+          }}
+          onPointerUp={release}
+          onPointerCancel={release}
+          onPointerLeave={(e) => {
+            if (e.pointerType === "mouse" && !dragging.current) setPicked(null);
+          }}
+          onContextMenu={(e) => e.preventDefault()}
+        >
           <defs>
             <linearGradient id="wk-fill" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0" stopColor="#8B6BFF" stopOpacity={0.28} />
@@ -128,23 +172,17 @@ export function WeeklyChart({ weeks, today }: { weeks: WeekBucket[]; today: Day 
               {d.label}
             </text>
           ))}
-          {/* İşaretten geniş dokunma alanları */}
-          {data.map((d, i) =>
-            d.status === "future" && !d.projected ? null : (
-              <rect
-                key={`hit-${d.label}`}
-                x={pts[i]!.x - step / 2}
-                y={0}
-                width={step}
-                height={H}
-                fill="transparent"
-                onPointerEnter={() => setHover(i)}
-                onPointerDown={() => setHover(i)}
-              />
-            ),
-          )}
         </svg>
       </div>
+      {a && known.length > 0 && (
+        <p aria-hidden="true" className="flex items-center justify-between text-label text-muted">
+          <span>
+            {weekRange(a.from, a.to)}
+            {a.projected ? " · tahmin" : a.status === "current" ? " · sürüyor" : ""}
+          </span>
+          {picked === null && <span>En yüksek hafta</span>}
+        </p>
+      )}
       <figcaption className="sr-only">{summary}</figcaption>
       <table className="sr-only">
         <caption>Haftalık harcama tablosu</caption>
@@ -159,7 +197,7 @@ export function WeeklyChart({ weeks, today }: { weeks: WeekBucket[]; today: Day 
           {data.map((d) => (
             <tr key={d.label}>
               <th scope="row">{d.label}</th>
-              <td>{`${Number(d.from.slice(8))}–${shortDate(d.to)}`}</td>
+              <td>{weekRange(d.from, d.to)}</td>
               <td>
                 {d.projected
                   ? `tahmini ${money.tl(d.value)}`
