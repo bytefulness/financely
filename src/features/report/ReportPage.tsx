@@ -6,19 +6,19 @@ import { isFutureMonth } from "../../domain/expenses";
 import { monthFrom, monthName, monthShort } from "../../domain/format";
 import { formatTL } from "../../domain/money";
 import { claudeSummary, diffSentence, monthReport, type Highlight } from "../../domain/summary";
-import { CategoryIcon } from "../../ui/categoryIcons";
-import { ArrowDownIcon, ArrowUpIcon, CopyIcon } from "../../ui/icons";
+import { CopyIcon } from "../../ui/icons";
 import { useMoney } from "../../ui/privacy";
-import { BackHeader, Card, EmptyNote, IconTile, SrOnly, cx } from "../../ui/primitives";
+import { BackHeader, Card, EmptyNote, SrOnly, cx } from "../../ui/primitives";
 import { Sheet } from "../../ui/Sheet";
 import { toast } from "../../ui/Toast";
 import { useToday } from "../../ui/useToday";
 
-const HIGHLIGHT_TEXT: Record<Highlight["kind"], string> = {
-  up: "en çok artan",
-  down: "en çok azalan",
-  new: "bu ay yeni",
-};
+/** "Yeme-içme arttı", "Alışveriş azaldı", "Yeni abonelik". */
+function highlightText(h: Highlight): string {
+  if (h.kind === "up") return `${h.name} arttı`;
+  if (h.kind === "down") return `${h.name} azaldı`;
+  return `Yeni ${h.name.toLocaleLowerCase("tr")}`;
+}
 
 export function ReportPage({ month }: { month: MonthKey }) {
   const today = useToday();
@@ -32,8 +32,6 @@ export function ReportPage({ month }: { month: MonthKey }) {
     if (!categories || !ledger || !expenses) return null;
     return monthReport({ month, today, expenses, categories, ledger, accountId: PROFIT_ACCOUNT_ID });
   }, [month, today, expenses, categories, ledger]);
-
-  const iconOf = useMemo(() => new Map((categories ?? []).map((c) => [c.id, c.icon])), [categories]);
 
   if (isFutureMonth(month, today)) {
     return (
@@ -83,31 +81,22 @@ export function ReportPage({ month }: { month: MonthKey }) {
       <Card as="figure" className="m-0 flex flex-col gap-3 p-[18px]">
         <div className="flex items-baseline justify-between">
           <h2 className="text-[15px] font-bold">Son 6 ay</h2>
-          <span className="text-label font-semibold text-muted">ort. {money.tl(report.historyAverage)}</span>
+          <span className="text-label font-semibold text-muted">ort. {money.tl(Math.round(report.historyAverage / 100) * 100)}</span>
         </div>
-        <div className="relative flex h-[140px] items-end gap-2.5 pt-7" aria-hidden="true">
-          {report.historyAverage > 0 && (
-            <div
-              className="pointer-events-none absolute inset-x-0 border-t border-line"
-              style={{ bottom: `${(report.historyAverage / maxBar) * 112}px` }}
-            />
-          )}
+        <div className="flex h-[110px] items-end gap-3.5" aria-hidden="true">
           {report.history.map((h, i) => {
             const last = i === report.history.length - 1;
             return (
               <div key={h.month} className="group relative flex h-full flex-1 flex-col items-center justify-end">
-                {last && h.total > 0 && (
-                  <span className="mb-1 text-[11px] font-bold whitespace-nowrap text-ink">{money.hidden ? "••••" : formatTL(h.total)}</span>
-                )}
                 <span
-                  className={cx("relative w-full max-w-[34px] flex-none rounded-t-[6px] rounded-b-[3px]", last ? "" : "bg-[#EEEAFB]")}
+                  className={cx("w-full max-w-[42px] flex-none rounded-[10px]", last ? "shadow-[0_6px_14px_rgba(108,76,245,0.3)]" : "bg-[#EEEAFB]")}
                   style={{
-                    height: `${Math.max(h.total > 0 ? 4 : 2, (h.total / maxBar) * 112)}px`,
+                    height: `${Math.max(h.total > 0 ? 6 : 3, (h.total / maxBar) * 106)}px`,
                     background: last ? "linear-gradient(180deg,#8B6BFF,#5532EE)" : undefined,
                   }}
                 />
-                {!last && h.total > 0 && !money.hidden && (
-                  <span className="pointer-events-none absolute -top-1 hidden rounded-md bg-ink px-1.5 py-0.5 text-[11px] font-bold whitespace-nowrap text-white group-hover:block">
+                {h.total > 0 && !money.hidden && (
+                  <span className="pointer-events-none absolute -top-6 hidden rounded-md bg-ink px-1.5 py-0.5 text-[11px] font-bold whitespace-nowrap text-white group-hover:block">
                     {formatTL(h.total)}
                   </span>
                 )}
@@ -115,7 +104,7 @@ export function ReportPage({ month }: { month: MonthKey }) {
             );
           })}
         </div>
-        <div className="-mt-1 flex gap-2.5" aria-hidden="true">
+        <div className="-mt-1 flex gap-3.5" aria-hidden="true">
           {report.history.map((h, i) => (
             <span key={h.month} className={cx("flex-1 text-center text-[11px] font-semibold", i === 5 ? "text-ink" : "text-faint")}>
               {monthShort(h.month)}
@@ -139,28 +128,17 @@ export function ReportPage({ month }: { month: MonthKey }) {
         </figcaption>
       </Card>
 
-      <Card className="flex flex-col px-[18px] pt-3.5 pb-1.5">
+      <Card className="flex flex-col gap-2 px-[18px] py-4">
         <h2 className="pb-1 text-[15px] font-bold">Öne çıkanlar</h2>
         {report.highlights.length === 0 && (
           <EmptyNote>{report.prevTotal === 0 ? "Kıyas için önceki ayın harcaması yok." : "Kategorilerde belirgin bir değişim yok."}</EmptyNote>
         )}
-        <ul>
+        <ul className="flex flex-col gap-2.5 pt-1 pb-2">
           {report.highlights.map((h) => (
-            <li key={h.kind} className="flex min-h-[62px] items-center gap-3 border-b border-line-soft last:border-0">
-              <IconTile size={40}>
-                <CategoryIcon icon={iconOf.get(h.id) ?? "tag"} />
-              </IconTile>
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="truncate text-body">
-                  <b className="font-bold">{h.name}</b> {HIGHLIGHT_TEXT[h.kind]}
-                </span>
-                <span className="text-label text-muted">
-                  {h.kind === "new" ? `${monthName(addMonths(month, -1))} harcaması yoktu` : `${monthName(addMonths(month, -1))}: ${money.tl(h.prevTotal)}`}
-                </span>
-              </span>
-              <span className={cx("flex items-center gap-1 text-body font-bold", h.diff < 0 ? "text-accent-ink" : "text-ink")}>
-                {h.diff < 0 ? <ArrowDownIcon size={14} /> : <ArrowUpIcon size={14} />}
-                {money.hidden ? "••••" : formatTL(Math.abs(h.diff))}
+            <li key={h.kind} className="flex items-baseline justify-between gap-3 text-[14px]">
+              <span className="min-w-0 truncate font-medium">{highlightText(h)}</span>
+              <span className={cx("font-bold tabular-nums", h.diff < 0 ? "text-accent-ink" : "text-ink")}>
+                {money.hidden ? "••••" : `${h.diff < 0 ? "−" : "+"}${formatTL(Math.abs(h.diff))}`}
               </span>
             </li>
           ))}

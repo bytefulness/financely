@@ -7,10 +7,11 @@ import {
   isMonthClosed,
   monthlyBudget,
   monthToDate,
+  projectWeeks,
   totalOf,
   weeklyBuckets,
 } from "./expenses";
-import { dateChipLabel, greeting, monthFrom, monthIn, monthLabel, percentWithSuffix, relativeDay, shortDate } from "./format";
+import { dateChipLabel, greeting, monthFrom, monthIn, monthLabel, monthShortIn, percentWithSuffix, relativeDay, shortDate } from "./format";
 
 const e = (date: string, amount: number, categoryId = "a") => ({ date, amount, categoryId });
 
@@ -77,6 +78,10 @@ describe("biçim", () => {
     expect(monthFrom("2026-09")).toBe("Eylül'den");
     expect(monthIn("2026-09")).toBe("Eylül'de");
     expect(monthIn("2026-04")).toBe("Nisan'da");
+    expect(monthShortIn("2026-09")).toBe("Eyl'de");
+    expect(monthShortIn("2026-11")).toBe("Kas'ta");
+    expect(monthShortIn("2026-04")).toBe("Nis'te");
+    expect(monthShortIn("2026-05")).toBe("May'da");
   });
 
   it("göreli gün", () => {
@@ -131,5 +136,24 @@ describe("ay başından bugüne", () => {
   });
   it("önceki ay boşsa oran yok", () => {
     expect(monthToDate([e("2026-12-01", 1)], "2026-12-17").change).toBeNull();
+  });
+});
+
+describe("haftalık tahmin", () => {
+  const e = (date: string, amount: number) => ({ date, amount, categoryId: "x" });
+  it("gelecek haftalar = ay başından bugüne günlük ortalama × gün sayısı", () => {
+    // 17 Aralık: 1–7 geçti, 8–14 geçti, 15–21 sürüyor (3 gün), 22–31 gelecek (10 gün). 17 günde 1.700 → günde 100.
+    const weeks = weeklyBuckets([e("2026-12-02", 700), e("2026-12-09", 700), e("2026-12-16", 300)], "2026-12", "2026-12-17");
+    const p = projectWeeks(weeks, "2026-12-17");
+    expect(p.map((w) => [w.value, w.projected])).toEqual([
+      [700, false],
+      [700, false],
+      [300, false],
+      [1000, true],
+    ]);
+  });
+  it("geçmiş ayda tahmin yok", () => {
+    const weeks = weeklyBuckets([e("2026-11-02", 500)], "2026-11", "2026-12-17");
+    expect(projectWeeks(weeks, "2026-12-17").every((w) => !w.projected)).toBe(true);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MINUS, formatGrams, formatPercent, formatTL, kurusToTl, parseTL, tlToKurus } from "./money";
+import { MINUS, formatGrams, formatPercent, formatTL, groupAmountInput, kurusToTl, parseTL, tlToKurus } from "./money";
 
 describe("formatTL", () => {
   it("tasarımdaki biçim: binlik nokta, kuruş yoksa ondalık yok", () => {
@@ -76,5 +76,37 @@ describe("parseTL", () => {
 
   it.each(["", "abc", "1,2,3", "12,345", "1.23.4", "1.2345,6", "--5", "₺"])("geçersiz: %s", (input) => {
     expect(parseTL(input)).toBeNull();
+  });
+});
+
+describe("groupAmountInput", () => {
+  it.each([
+    ["", ""],
+    ["8", "8"],
+    ["8000", "8.000"],
+    ["1234567", "1.234.567"],
+    ["8.0000", "80.000"],
+    ["1234,5", "1.234,5"],
+    ["1234,567", "1.234,56"],
+    ["1.234,", "1.234,"],
+    ["12.", "12,"],
+    ["12.5", "12,5"],
+    [",5", "0,5"],
+    ["₺ 2 500", "2.500"],
+    ["007", "7"],
+  ])("%s → %s", (input, expected) => {
+    expect(groupAmountInput(input)).toBe(expected);
+  });
+
+  it("silerken nokta ondalığa dönmez", () => {
+    expect(groupAmountInput("1.00", { deleting: true })).toBe("100");
+    expect(groupAmountInput("12.34", { deleting: true })).toBe("1.234");
+  });
+
+  it("biçimlenen her değer parseTL ile aynı tutara döner", () => {
+    for (const raw of ["8000", "1234,5", "12.5", "1000000", "0,99"]) {
+      const shown = groupAmountInput(raw);
+      expect(parseTL(shown)).toBe(parseTL(raw.replace(".", ",")));
+    }
   });
 });

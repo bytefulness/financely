@@ -1,137 +1,149 @@
-import { CartesianGrid, ComposedChart, Area, Line, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import type { WeekBucket } from "../../domain/expenses";
+import { useLayoutEffect, useRef, useState } from "react";
+import type { Day } from "../../domain/dates";
+import { projectWeeks, type WeekBucket } from "../../domain/expenses";
 import { shortDate } from "../../domain/format";
 import { useMoney } from "../../ui/privacy";
 
-type Point = {
-  label: string;
-  total: number;
-  fill: number | null;
-  solid: number | null;
-  dashed: number | null;
-  range: string;
-  status: WeekBucket["status"];
-};
-
 const ACCENT = "#6C4CF5";
 const GRID = "#EFEDF5";
+const H = 136;
+const TOP = 34; // çizim alanının üstü (etiket hapı bunun üstünde)
+const BASE = 112; // sıfır çizgisi
+const PEAK_Y = 44; // en yüksek değerin yüksekliği
+const PAD = 20;
+
+/** Kapsayıcının genişliği; SVG metinleri ölçeklenmesin diye viewBox yerine gerçek genişlik. */
+function useWidth() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [w, setW] = useState(318);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => e && setW(Math.round(e.contentRect.width)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, w] as const;
+}
+
+/** Noktalardan yumuşak, aşmayan eğri (monoton kübik, Fritsch–Carlson). */
+function curve(pts: readonly { x: number; y: number }[]): string {
+  const n = pts.length;
+  if (n === 0) return "";
+  if (n === 1) return `M${pts[0]!.x} ${pts[0]!.y}`;
+  const d = pts.slice(1).map((p, i) => (p.y - pts[i]!.y) / (p.x - pts[i]!.x));
+  // İç noktalarda eğimler aynı yöndeyse sınırlı ortalama, değilse düz (tepe/dip aşılmaz).
+  const inner = pts.map((_, i) => {
+    if (i === 0 || i === n - 1) return 0;
+    const a = d[i - 1]!;
+    const b = d[i]!;
+    return (Math.sign(a) + Math.sign(b)) * Math.min(Math.abs(a), Math.abs(b), 0.25 * Math.abs(a + b));
+  });
+  const m = inner.map((t, i) =>
+    i === 0 ? (n > 2 ? (3 * d[0]! - inner[1]!) / 2 : d[0]!) : i === n - 1 ? (n > 2 ? (3 * d[n - 2]! - inner[n - 2]!) / 2 : d[n - 2]!) : t,
+  );
+  let path = `M${pts[0]!.x} ${pts[0]!.y}`;
+  for (let i = 1; i < n; i++) {
+    const p = pts[i - 1]!;
+    const q = pts[i]!;
+    const h = (q.x - p.x) / 3;
+    path += ` C${p.x + h} ${p.y + m[i - 1]! * h} ${q.x - h} ${q.y - m[i]! * h} ${q.x} ${q.y}`;
+  }
+  return path;
+}
 
 /**
- * Haftalık alan grafiği. Biten haftalar düz, devam eden hafta kesikli çizilir;
- * gelecek haftalar boş kalır. En yüksek hafta işaretlenir ve tutarı yazılır.
+ * Haftalık harcama. Biten ve süren haftalar düz çizgi; bu ayın kalan haftaları,
+ * bugüne kadarki günlük ortalamayla tahmin edilip kesikli çizilir. Hap en yüksek
+ * haftayı gösterir; bir haftanın üstüne gelince ya da odaklanınca o haftaya geçer.
  */
-export function WeeklyChart({ weeks }: { weeks: WeekBucket[] }) {
+export function WeeklyChart({ weeks, today }: { weeks: WeekBucket[]; today: Day }) {
   const money = useMoney();
-  const lastPast = weeks.findLastIndex((w) => w.status === "past");
-  const current = weeks.findIndex((w) => w.status === "current");
-  const lastShown = current >= 0 ? current : lastPast;
+  const [ref, W] = useWidth();
+  const data = projectWeeks(weeks, today);
+  const known = data.filter((d) => !d.projected && d.status !== "future");
+  const max = Math.max(1, ...data.map((d) => d.value));
+  const peakIdx = known.some((d) => d.value > 0) ? data.indexOf(known.reduce((a, b) => (b.value > a.value ? b : a))) : -1;
+  const [hover, setHover] = useState<number | null>(null);
+  const active = hover ?? peakIdx;
 
-  const data: Point[] = weeks.map((w, i) => ({
-    label: w.label,
-    total: w.total,
-    status: w.status,
-    range: `${Number(w.from.slice(8))}–${shortDate(w.to)}`,
-    fill: i <= lastShown ? w.total : null,
-    solid: i <= lastPast ? w.total : null,
-    dashed: current >= 0 && i >= Math.max(0, lastPast) && i <= current ? w.total : null,
-  }));
+  const step = (W - 2 * PAD) / Math.max(1, data.length - 1);
+  const pts = data.map((d, i) => ({ x: PAD + i * step, y: BASE - (d.value / max) * (BASE - PEAK_Y) }));
+  const lastKnown = data.findLastIndex((d) => !d.projected && d.status !== "future");
+  const drawn = data.some((d) => d.projected) ? pts : pts.slice(0, lastKnown + 1);
+  const solid = pts.slice(0, lastKnown + 1);
+  const dashed = data.some((d) => d.projected) ? pts.slice(Math.max(0, lastKnown)) : [];
 
-  const shown = data.filter((d) => d.fill !== null);
-  const peak = shown.reduce<Point | null>((best, d) => (d.total > (best?.total ?? 0) ? d : best), null);
-  const max = Math.max(1, ...shown.map((d) => d.total));
+  const a = active >= 0 ? data[active] : undefined;
+  const ap = active >= 0 ? pts[active] : undefined;
+  const pillText = a ? (a.projected ? `≈ ${money.tl(a.value)}` : money.tl(a.value)) : "";
+  const pillW = Math.max(56, pillText.length * 7.4 + 22);
+  const pillX = ap ? Math.min(Math.max(ap.x - pillW / 2, 0), W - pillW) : 0;
 
+  const peak = peakIdx >= 0 ? data[peakIdx] : undefined;
   const summary = peak
-    ? `Haftalık harcama: en yüksek ${peak.label.replace(" hf", " hafta")}, ${money.tl(peak.total)}`
+    ? `Haftalık harcama: en yüksek ${peak.label.replace(" hf", " hafta")}, ${money.tl(peak.value)}`
     : "Haftalık harcama: bu ay henüz harcama yok";
 
   return (
     <figure className="m-0">
-      <div aria-hidden="true" className="h-[150px] w-full">
-        <ResponsiveContainer width="100%" height="100%">
-          <ComposedChart data={data} margin={{ top: 34, right: 4, bottom: 0, left: 4 }}>
-            <defs>
-              <linearGradient id="wk-fill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stopColor="#8B6BFF" stopOpacity={0.28} />
-                <stop offset="1" stopColor="#8B6BFF" stopOpacity={0} />
-              </linearGradient>
-            </defs>
-            <CartesianGrid horizontal={false} stroke={GRID} />
-            <XAxis
-              dataKey="label"
-              axisLine={false}
-              tickLine={false}
-              interval={0}
-              padding={{ left: 18, right: 18 }}
-              tick={({ x, y, payload }: { x?: number | string; y?: number | string; payload?: { value?: unknown } }) => (
-                <text
-                  x={Number(x)}
-                  y={Number(y) + 12}
-                  textAnchor="middle"
-                  fontSize={11}
-                  fontWeight={payload?.value === peak?.label ? 700 : 500}
-                  fill={payload?.value === peak?.label ? "#17123A" : "#6E6A85"}
-                >
-                  {String(payload?.value ?? "")}
-                </text>
-              )}
-            />
-            <YAxis hide domain={[0, max * 1.1]} />
-            <Tooltip
-              cursor={{ stroke: ACCENT, strokeWidth: 1.5 }}
-              content={({ active, payload }) => {
-                const p = payload?.[0]?.payload as Point | undefined;
-                if (!active || !p || p.fill === null) return null;
-                return (
-                  <div className="rounded-[12px] bg-ink px-3 py-2 text-[12px] font-semibold text-white shadow-nav">
-                    <div className="opacity-75">
-                      {p.label} · {p.range}
-                    </div>
-                    <div className="text-[13px] font-bold">{money.tl(p.total)}</div>
-                  </div>
-                );
-              }}
-            />
-            <Area dataKey="fill" type="monotone" stroke="none" fill="url(#wk-fill)" isAnimationActive={false} connectNulls={false} activeDot={false} />
-            <Line dataKey="solid" type="monotone" stroke={ACCENT} strokeWidth={2.5} strokeLinecap="round" dot={false} activeDot={false} isAnimationActive={false} />
-            <Line
-              dataKey="dashed"
-              type="monotone"
-              stroke={ACCENT}
-              strokeWidth={2.5}
-              strokeDasharray="5 5"
-              strokeLinecap="round"
-              dot={false}
-              activeDot={false}
-              isAnimationActive={false}
-            />
-            {peak && (
-              <>
-                <ReferenceLine x={peak.label} stroke={ACCENT} strokeWidth={1.5} />
-                <ReferenceDot
-                  x={peak.label}
-                  y={peak.total}
-                  r={5}
-                  fill="#FFFFFF"
-                  stroke={ACCENT}
-                  strokeWidth={2.5}
-                  label={({ viewBox }: { viewBox?: { x?: number; y?: number } }) => {
-                    const cx = viewBox?.x ?? 0;
-                    const text = money.tl(peak.total);
-                    const w = Math.max(56, text.length * 7.6 + 20);
-                    return (
-                      <g>
-                        <rect x={cx - w / 2} y={2} width={w} height={26} rx={13} fill="#17123A" />
-                        <text x={cx} y={19} textAnchor="middle" fontSize={12} fontWeight={700} fill="#FFFFFF">
-                          {text}
-                        </text>
-                      </g>
-                    );
-                  }}
-                />
-              </>
-            )}
-          </ComposedChart>
-        </ResponsiveContainer>
+      <div ref={ref} className="w-full">
+        <svg width={W} height={H} aria-hidden="true" className="block overflow-visible" onPointerLeave={() => setHover(null)}>
+          <defs>
+            <linearGradient id="wk-fill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="#8B6BFF" stopOpacity={0.28} />
+              <stop offset="1" stopColor="#8B6BFF" stopOpacity={0} />
+            </linearGradient>
+          </defs>
+          {pts.map((p, i) => (
+            <line key={i} x1={p.x} y1={TOP} x2={p.x} y2={BASE} stroke={GRID} />
+          ))}
+          {drawn.length > 1 && (
+            <path d={`${curve(drawn)} L${drawn.at(-1)!.x} ${BASE} L${drawn[0]!.x} ${BASE} Z`} fill="url(#wk-fill)" />
+          )}
+          {solid.length > 1 && <path d={curve(solid)} fill="none" stroke={ACCENT} strokeWidth={2.5} strokeLinecap="round" />}
+          {dashed.length > 1 && (
+            <path d={curve(dashed)} fill="none" stroke={ACCENT} strokeWidth={2.5} strokeLinecap="round" strokeDasharray="5 5" />
+          )}
+          {a && ap && known.length > 0 && (
+            <g>
+              <line x1={ap.x} y1={28} x2={ap.x} y2={BASE} stroke={ACCENT} strokeWidth={1.5} />
+              <circle cx={ap.x} cy={ap.y} r={5} fill="#FFFFFF" stroke={ACCENT} strokeWidth={2.5} />
+              <rect x={pillX} y={2} width={pillW} height={26} rx={13} fill="#17123A" />
+              <text x={pillX + pillW / 2} y={19} textAnchor="middle" fontSize={12} fontWeight={700} fill="#FFFFFF">
+                {pillText}
+              </text>
+            </g>
+          )}
+          {data.map((d, i) => (
+            <text
+              key={d.label}
+              x={pts[i]!.x}
+              y={130}
+              textAnchor="middle"
+              fontSize={11}
+              fontWeight={i === active ? 700 : 500}
+              fill={i === active ? "#17123A" : "#6E6A85"}
+            >
+              {d.label}
+            </text>
+          ))}
+          {/* İşaretten geniş dokunma alanları */}
+          {data.map((d, i) =>
+            d.status === "future" && !d.projected ? null : (
+              <rect
+                key={`hit-${d.label}`}
+                x={pts[i]!.x - step / 2}
+                y={0}
+                width={step}
+                height={H}
+                fill="transparent"
+                onPointerEnter={() => setHover(i)}
+                onPointerDown={() => setHover(i)}
+              />
+            ),
+          )}
+        </svg>
       </div>
       <figcaption className="sr-only">{summary}</figcaption>
       <table className="sr-only">
@@ -147,8 +159,14 @@ export function WeeklyChart({ weeks }: { weeks: WeekBucket[] }) {
           {data.map((d) => (
             <tr key={d.label}>
               <th scope="row">{d.label}</th>
-              <td>{d.range}</td>
-              <td>{d.status === "future" ? "henüz gelmedi" : money.tl(d.total) + (d.status === "current" ? " (devam ediyor)" : "")}</td>
+              <td>{`${Number(d.from.slice(8))}–${shortDate(d.to)}`}</td>
+              <td>
+                {d.projected
+                  ? `tahmini ${money.tl(d.value)}`
+                  : d.status === "future"
+                    ? "henüz gelmedi"
+                    : money.tl(d.total) + (d.status === "current" ? " (devam ediyor)" : "")}
+              </td>
             </tr>
           ))}
         </tbody>

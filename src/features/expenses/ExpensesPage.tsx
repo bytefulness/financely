@@ -4,7 +4,6 @@ import { useCategories, useExpensesBetween, useFirstExpenseDay } from "../../db/
 import { addMonths, firstDayOfMonth, lastDayOfMonth, monthOf, type MonthKey } from "../../domain/dates";
 import { budgetRatio, categoryTotals, monthlyBudget, totalOf, weeklyBuckets } from "../../domain/expenses";
 import { monthName, percentWithSuffix, relativeDay } from "../../domain/format";
-import { formatPercent } from "../../domain/money";
 import type { Category, Expense } from "../../domain/schemas";
 import { CategoryIcon } from "../../ui/categoryIcons";
 import { ChevronRightIcon } from "../../ui/icons";
@@ -81,7 +80,7 @@ export function ExpensesPage({ month, onMonthChange }: { month: MonthKey; onMont
 
       <Card className="flex flex-col gap-1.5 p-4">
         <h2 className="text-[15px] font-bold">Haftalık</h2>
-        <WeeklyChart weeks={weeks} />
+        <WeeklyChart weeks={weeks} today={today} />
       </Card>
 
       <Card className="flex flex-col gap-3 px-[18px] py-4">
@@ -106,11 +105,6 @@ export function ExpensesPage({ month, onMonthChange }: { month: MonthKey; onMont
                     <span className="text-body font-bold">{money.tl(amount)}</span>
                   </div>
                   <ProgressBar ratio={maxRow ? amount / maxRow : 0} />
-                  {cat.monthlyBudget !== null && cat.monthlyBudget > 0 && (
-                    <span className="text-[11px] font-medium text-muted">
-                      Bütçe {money.tl(cat.monthlyBudget)} · {money.hidden ? "••••" : formatPercent(amount / cat.monthlyBudget, { digits: 0 })}
-                    </span>
-                  )}
                 </div>
               </li>
             ))}

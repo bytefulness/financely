@@ -17,10 +17,14 @@ import { useQuickAdd } from "../quick-add/QuickAdd";
 const WEEKDAYS = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
 const MONTHS = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
 
+function dayMonth(day: string): string {
+  return `${Number(day.slice(8, 10))} ${MONTHS[Number(day.slice(5, 7)) - 1]}`;
+}
+
 function longDate(day: string): string {
   // Epoch günü 0 = 1 Ocak 1970, Perşembe.
   const weekday = WEEKDAYS[(((toEpochDay(day) + 4) % 7) + 7) % 7]!;
-  return `${Number(day.slice(8, 10))} ${MONTHS[Number(day.slice(5, 7)) - 1]} ${weekday}`;
+  return `${dayMonth(day)} ${weekday}`;
 }
 
 export function HomePage() {
@@ -55,15 +59,19 @@ export function HomePage() {
           <Link
             to="/ayarlar"
             aria-label="Ayarlar"
-            className="flex size-11 items-center justify-center rounded-full bg-accent-soft text-[17px] font-extrabold text-accent-ink"
+            className="flex size-11 items-center justify-center rounded-full bg-[#E6E0FF] text-[16px] font-extrabold text-accent-ink"
           >
             {name ? name.slice(0, 1).toLocaleUpperCase("tr") : "₺"}
           </Link>
-          <span className="flex h-9 items-center rounded-full border border-line bg-surface px-3.5 text-label font-semibold text-muted">
-            {longDate(today)}
-          </span>
+          <time
+            dateTime={today}
+            aria-label={longDate(today)}
+            className="flex h-9 items-center rounded-full bg-surface px-3.5 text-[13px] font-semibold text-ink shadow-[0_2px_8px_rgba(23,18,58,0.06)]"
+          >
+            {dayMonth(today)}
+          </time>
         </div>
-        <h1 className="text-[26px] leading-tight font-bold tracking-[-0.02em]">
+        <h1 className="text-[28px] leading-[1.2] font-bold tracking-[-0.02em]">
           <span className="text-accent">
             {greeting(new Date().getHours())}
             {name ? "," : ""}
@@ -167,11 +175,11 @@ export function HomePage() {
                       <CategoryIcon icon={cat?.icon ?? "tag"} />
                     </IconTile>
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span className="truncate text-body">{cat?.name ?? "Kategori"}</span>
-                      <span className="truncate text-label text-muted">
-                        {relativeDay(e.date, today)}
+                      <span className="truncate text-body">
+                        {cat?.name ?? "Kategori"}
                         {e.note ? ` · ${e.note}` : ""}
                       </span>
+                      <span className="truncate text-label text-muted">{relativeDay(e.date, today)}</span>
                     </span>
                     <span className="text-body font-bold">{money.hidden ? money.tl(e.amount) : money.tl(-e.amount)}</span>
                   </button>

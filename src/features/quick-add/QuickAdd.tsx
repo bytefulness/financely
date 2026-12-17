@@ -40,8 +40,10 @@ export function QuickAddProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/** Izgara için kısa ad: ilk sözcük, sondaki çoğul eki atılmış ("Faturalar" → "Fatura"). */
 function shortName(name: string): string {
-  return name.split(/[\s&-]+/)[0] ?? name;
+  const first = name.split(/[\s&-]+/)[0] || name;
+  return first.length >= 8 ? first.replace(/l[ae]r$/u, "") : first;
 }
 
 function QuickAddForm({ editing, onDone }: { editing: Expense | null; onDone: () => void }) {
@@ -126,7 +128,7 @@ function QuickAddForm({ editing, onDone }: { editing: Expense | null; onDone: ()
           <button
             type="button"
             onClick={() => setNoteOpen(true)}
-            className="h-11 rounded-full border border-line bg-surface px-3.5 text-[13px] font-semibold"
+            className="h-9 rounded-full border border-line bg-surface px-3.5 text-[13px] font-semibold"
           >
             + Not
           </button>
