@@ -9,8 +9,8 @@ export const Route = createRootRoute({
   notFoundComponent: NotFound,
 });
 
-/** Alt menü yalnızca üç ana ekranda; geri başlıklı alt sayfalarda gizli (tasarımdaki gibi). */
-const TAB_PATHS = new Set(["/", "/harcamalar", "/varliklar"]);
+/** Alt menü yalnızca dört sekme ekranında; geri başlıklı alt sayfalarda gizli (tasarımdaki gibi). */
+const TAB_PATHS = new Set(["/", "/harcamalar", "/varliklar", "/ayarlar"]);
 
 function RootLayout() {
   const path = useRouterState({ select: (s) => s.location.pathname.replace(/\/+$/, "") || "/" });
@@ -20,7 +20,7 @@ function RootLayout() {
       <AssetSheetsProvider>
         <div
           className={`mx-auto min-h-dvh w-full max-w-[430px] px-5 pt-[max(24px,calc(env(safe-area-inset-top)+12px))] ${
-            tabs ? "pb-[calc(112px+env(safe-area-inset-bottom))]" : "pb-[calc(28px+env(safe-area-inset-bottom))]"
+            tabs ? "pb-[calc(128px+env(safe-area-inset-bottom))]" : "pb-[calc(28px+env(safe-area-inset-bottom))]"
           }`}
         >
           <main>

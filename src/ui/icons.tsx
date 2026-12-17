@@ -53,6 +53,16 @@ export function WalletIcon(props: IconProps) {
   );
 }
 
+export function SettingsIcon(props: IconProps) {
+  return (
+    <Stroke {...props}>
+      <path d="M20 7h-9M14 17H4M4 7h1M20 17h-1" />
+      <circle cx="8" cy="7" r="3" />
+      <circle cx="16" cy="17" r="3" />
+    </Stroke>
+  );
+}
+
 export function PlusIcon(props: IconProps) {
   return (
     <Stroke strokeWidth={2.4} {...props}>
