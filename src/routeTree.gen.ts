@@ -14,6 +14,7 @@ import { Route as AyarlarRouteImport } from './routes/ayarlar'
 import { Route as HarcamalarIndexRouteImport } from './routes/harcamalar/index'
 import { Route as HarcamalarAraRouteImport } from './routes/harcamalar/ara'
 import { Route as HarcamalarDuzenliRouteImport } from './routes/harcamalar/duzenli'
+import { Route as HarcamalarGelecekRouteImport } from './routes/harcamalar/gelecek'
 import { Route as HarcamalarKategorilerRouteImport } from './routes/harcamalar/kategoriler'
 import { Route as VarliklarIndexRouteImport } from './routes/varliklar/index'
 import { Route as VarliklarHesapRouteImport } from './routes/varliklar/hesap'
@@ -43,6 +44,11 @@ const HarcamalarAraRoute = HarcamalarAraRouteImport.update({
 const HarcamalarDuzenliRoute = HarcamalarDuzenliRouteImport.update({
   id: '/harcamalar/duzenli',
   path: '/harcamalar/duzenli',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HarcamalarGelecekRoute = HarcamalarGelecekRouteImport.update({
+  id: '/harcamalar/gelecek',
+  path: '/harcamalar/gelecek',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HarcamalarKategorilerRoute = HarcamalarKategorilerRouteImport.update({
@@ -76,6 +82,7 @@ export interface FileRoutesByFullPath {
   '/ayarlar': typeof AyarlarRoute
   '/harcamalar/ara': typeof HarcamalarAraRoute
   '/harcamalar/duzenli': typeof HarcamalarDuzenliRoute
+  '/harcamalar/gelecek': typeof HarcamalarGelecekRoute
   '/harcamalar/kategoriler': typeof HarcamalarKategorilerRoute
   '/varliklar/hesap': typeof VarliklarHesapRoute
   '/varliklar/ozet': typeof VarliklarOzetRoute
@@ -88,6 +95,7 @@ export interface FileRoutesByTo {
   '/ayarlar': typeof AyarlarRoute
   '/harcamalar/ara': typeof HarcamalarAraRoute
   '/harcamalar/duzenli': typeof HarcamalarDuzenliRoute
+  '/harcamalar/gelecek': typeof HarcamalarGelecekRoute
   '/harcamalar/kategoriler': typeof HarcamalarKategorilerRoute
   '/varliklar/hesap': typeof VarliklarHesapRoute
   '/varliklar/ozet': typeof VarliklarOzetRoute
@@ -101,6 +109,7 @@ export interface FileRoutesById {
   '/ayarlar': typeof AyarlarRoute
   '/harcamalar/ara': typeof HarcamalarAraRoute
   '/harcamalar/duzenli': typeof HarcamalarDuzenliRoute
+  '/harcamalar/gelecek': typeof HarcamalarGelecekRoute
   '/harcamalar/kategoriler': typeof HarcamalarKategorilerRoute
   '/varliklar/hesap': typeof VarliklarHesapRoute
   '/varliklar/ozet': typeof VarliklarOzetRoute
@@ -115,6 +124,7 @@ export interface FileRouteTypes {
     | '/ayarlar'
     | '/harcamalar/ara'
     | '/harcamalar/duzenli'
+    | '/harcamalar/gelecek'
     | '/harcamalar/kategoriler'
     | '/varliklar/hesap'
     | '/varliklar/ozet'
@@ -127,6 +137,7 @@ export interface FileRouteTypes {
     | '/ayarlar'
     | '/harcamalar/ara'
     | '/harcamalar/duzenli'
+    | '/harcamalar/gelecek'
     | '/harcamalar/kategoriler'
     | '/varliklar/hesap'
     | '/varliklar/ozet'
@@ -139,6 +150,7 @@ export interface FileRouteTypes {
     | '/ayarlar'
     | '/harcamalar/ara'
     | '/harcamalar/duzenli'
+    | '/harcamalar/gelecek'
     | '/harcamalar/kategoriler'
     | '/varliklar/hesap'
     | '/varliklar/ozet'
@@ -152,6 +164,7 @@ export interface RootRouteChildren {
   AyarlarRoute: typeof AyarlarRoute
   HarcamalarAraRoute: typeof HarcamalarAraRoute
   HarcamalarDuzenliRoute: typeof HarcamalarDuzenliRoute
+  HarcamalarGelecekRoute: typeof HarcamalarGelecekRoute
   HarcamalarKategorilerRoute: typeof HarcamalarKategorilerRoute
   VarliklarHesapRoute: typeof VarliklarHesapRoute
   VarliklarOzetRoute: typeof VarliklarOzetRoute
@@ -197,6 +210,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof HarcamalarDuzenliRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/harcamalar/gelecek': {
+      id: '/harcamalar/gelecek'
+      path: '/harcamalar/gelecek'
+      fullPath: '/harcamalar/gelecek'
+      preLoaderRoute: typeof HarcamalarGelecekRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/harcamalar/kategoriler': {
       id: '/harcamalar/kategoriler'
       path: '/harcamalar/kategoriler'
@@ -240,6 +260,7 @@ const rootRouteChildren: RootRouteChildren = {
   AyarlarRoute: AyarlarRoute,
   HarcamalarAraRoute: HarcamalarAraRoute,
   HarcamalarDuzenliRoute: HarcamalarDuzenliRoute,
+  HarcamalarGelecekRoute: HarcamalarGelecekRoute,
   HarcamalarKategorilerRoute: HarcamalarKategorilerRoute,
   VarliklarHesapRoute: VarliklarHesapRoute,
   VarliklarOzetRoute: VarliklarOzetRoute,

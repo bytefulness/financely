@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allPending, dueDate, firstMonth, MAX_PENDING, monthlyTotal, nextOccurrence, pendingOccurrences } from "./recurring";
+import { allPending, dueDate, firstMonth, MAX_PENDING, monthStatus, monthlyTotal, nextOccurrence, pendingOccurrences } from "./recurring";
 
 const r = (day: number, startMonth: string, lastMonth: string | null = null) => ({ day, startMonth, lastMonth });
 
@@ -41,5 +41,26 @@ describe("düzenli ödeme takvimi", () => {
     const b = { ...r(3, "2026-12"), id: "b", amount: 250 };
     expect(allPending([a, b], "2026-12-17").map((p) => p.recurring.id)).toEqual(["b", "a"]);
     expect(monthlyTotal([a, b])).toBe(350);
+  });
+});
+
+describe("bu ayın durumu", () => {
+  const T = "2026-12-17";
+  const s = (day: number, startMonth: string, lastMonth: string | null, paid: [string, number][] = []) =>
+    monthStatus({ id: "r", day, startMonth, lastMonth }, T, new Map(paid));
+
+  it("bu ay eklenmişse ödendi, eklenmeden geçilmişse atlandı", () => {
+    expect(s(5, "2026-10", "2026-12", [["r", 85_000]])).toEqual({ kind: "paid", date: "2026-12-05", amount: 85_000 });
+    expect(s(5, "2026-10", "2026-12")).toEqual({ kind: "skipped", date: "2026-12-05" });
+  });
+
+  it("vadesi gelmiş ama işlenmemiş ay onay bekler; birikenler sayılır", () => {
+    expect(s(5, "2026-10", "2026-11")).toEqual({ kind: "pending", date: "2026-12-05", count: 1 });
+    expect(s(5, "2026-10", null)).toEqual({ kind: "pending", date: "2026-10-05", count: 3 });
+  });
+
+  it("vadesi gelmemişse kalan gün; yeni ödeme gelecek aydan başlıyorsa oraya sayar", () => {
+    expect(s(20, "2026-10", "2026-11")).toEqual({ kind: "upcoming", date: "2026-12-20", daysLeft: 3 });
+    expect(s(3, "2027-01", null)).toEqual({ kind: "upcoming", date: "2027-01-03", daysLeft: 17 });
   });
 });

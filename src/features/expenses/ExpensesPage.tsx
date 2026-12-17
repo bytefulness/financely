@@ -3,7 +3,8 @@ import { useMemo } from "react";
 import { useCategories, useExpensesBetween, useFirstExpenseDay, useRecurring } from "../../db/queries";
 import { monthlyTotal } from "../../domain/recurring";
 import { periodOf, periodRange } from "../../domain/cycle";
-import { addMonths, type MonthKey } from "../../domain/dates";
+import { addDays, addMonths, type MonthKey } from "../../domain/dates";
+import { upcomingPeriods } from "../../domain/upcoming";
 import { periodSpan, useCutoff } from "../../ui/cycle";
 import { budgetRatio, categoryTotals, monthlyBudget, totalOf, weeklyBuckets } from "../../domain/expenses";
 import { monthName, percentWithSuffix, relativeDay } from "../../domain/format";
@@ -29,6 +30,8 @@ export function ExpensesPage({ month, onMonthChange }: { month: MonthKey; onMont
   const expenses = useExpensesBetween(range.from, range.to);
   const firstDay = useFirstExpenseDay();
   const recurring = useRecurring();
+  const future = useExpensesBetween(addDays(today, 1), periodRange(addMonths(thisMonth, 1), cutoff).to);
+  const nextPeriod = recurring && future ? upcomingPeriods(recurring, future, today, cutoff, 2)[1] : undefined;
 
   const catById = useMemo(() => new Map((categories ?? []).map((c) => [c.id, c])), [categories]);
   const total = totalOf(expenses ?? []);
@@ -139,6 +142,18 @@ export function ExpensesPage({ month, onMonthChange }: { month: MonthKey; onMont
             {recurring && recurring.length > 0
               ? `${recurring.length} ödeme · ayda ${money.tl(monthlyTotal(recurring))}`
               : "Kira, abonelik, fatura ekle"}
+          </span>
+        </span>
+        <ChevronRightIcon size={16} />
+      </Link>
+
+      <Link to="/harcamalar/gelecek" className="-mt-2 flex min-h-[60px] items-center gap-3 rounded-card bg-surface px-[18px] shadow-soft">
+        <span className="flex min-w-0 flex-1 flex-col gap-px">
+          <span className="text-[15px] font-bold">Gelecek aylar</span>
+          <span className="truncate text-label text-muted">
+            {nextPeriod && nextPeriod.total > 0
+              ? `${monthName(nextPeriod.period)}: ${money.tl(nextPeriod.total)} düzenli ve taksit`
+              : "Düzenli ödemeler ve taksitler, ay ay"}
           </span>
         </span>
         <ChevronRightIcon size={16} />
