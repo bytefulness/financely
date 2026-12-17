@@ -10,6 +10,7 @@ import { useMoney } from "../../ui/privacy";
 import { BackHeader, Card, ChoiceChip, EmptyNote, IconTile, cx } from "../../ui/primitives";
 import { useToday } from "../../ui/useToday";
 import { useQuickAdd } from "../quick-add/QuickAdd";
+import { MoneyInput } from "../../ui/MoneyInput";
 
 export type SearchParams = { q?: string; k?: string; min?: number; max?: number; d?: DatePreset };
 
@@ -174,15 +175,14 @@ function AmountInput({ id, label, value, onChange }: { id: string; label: string
     >
       <span className="text-label font-semibold text-muted">{label}</span>
       <span className="text-[15px] font-bold text-[#9A97AE]">₺</span>
-      <input
+      <MoneyInput
         id={`amount-${id}`}
-        inputMode="decimal"
         aria-invalid={invalid}
         value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          if (!e.target.value.trim()) return onChange(null);
-          const k = parseTL(e.target.value);
+        onChange={(t) => {
+          setText(t);
+          if (!t.trim()) return onChange(null);
+          const k = parseTL(t);
           if (k !== null && k >= 0) onChange(k);
         }}
         className="w-0 min-w-0 flex-1 bg-transparent text-[16px] font-semibold outline-none"

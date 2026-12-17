@@ -8,6 +8,7 @@ import { CategoryIcon } from "../../ui/categoryIcons";
 import { ErrorText, FieldLabel, PrimaryButton, Switch, cx } from "../../ui/primitives";
 import { Sheet } from "../../ui/Sheet";
 import { undoable } from "../../ui/undoable";
+import { MoneyInput } from "../../ui/MoneyInput";
 
 const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
 
@@ -84,12 +85,11 @@ function RecurringForm({ recurring, onDone, onDelete }: { recurring: Recurring |
           <FieldLabel htmlFor="rec-amount">Aylık tutar</FieldLabel>
           <span className="flex h-12 items-center gap-1 rounded-[16px] border border-line px-3 focus-within:border-accent">
             <span className="text-[16px] font-bold text-[#9A97AE]">₺</span>
-            <input
+            <MoneyInput
               id="rec-amount"
-              inputMode="decimal"
               placeholder="0"
               value={amount}
-              onChange={(e) => setAmount(e.target.value)}
+              onChange={setAmount}
               className="min-w-0 flex-1 bg-transparent text-[16px] font-semibold outline-none"
             />
           </span>

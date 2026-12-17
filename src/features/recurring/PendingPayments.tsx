@@ -12,6 +12,7 @@ import { Card, ErrorText, FieldLabel, IconTile, PrimaryButton } from "../../ui/p
 import { Sheet } from "../../ui/Sheet";
 import { toast } from "../../ui/Toast";
 import { undoable } from "../../ui/undoable";
+import { MoneyInput } from "../../ui/MoneyInput";
 
 type Item = Occurrence & { recurring: Recurring };
 
@@ -127,11 +128,10 @@ function ConfirmForm({
         <FieldLabel htmlFor="pending-amount">Bu ayki tutar</FieldLabel>
         <span className="flex h-12 items-center gap-1.5 rounded-[16px] border border-line px-4 focus-within:border-accent">
           <span className="text-[17px] font-bold text-[#9A97AE]">₺</span>
-          <input
+          <MoneyInput
             id="pending-amount"
-            inputMode="decimal"
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            onChange={setAmount}
             className="min-w-0 flex-1 bg-transparent text-[16px] font-semibold outline-none"
           />
         </span>

@@ -7,6 +7,7 @@ import { CATEGORY_ICON_LABELS, CategoryIcon } from "../../ui/categoryIcons";
 import { ErrorText, FieldLabel, PrimaryButton, cx } from "../../ui/primitives";
 import { Sheet } from "../../ui/Sheet";
 import { undoable } from "../../ui/undoable";
+import { MoneyInput } from "../../ui/MoneyInput";
 
 export function CategorySheet({ open, category, onClose }: { open: boolean; category: Category | null; onClose: () => void }) {
   return (
@@ -85,12 +86,11 @@ function CategoryForm({ category, onDone }: { category: Category | null; onDone:
         <FieldLabel htmlFor="cat-budget">Aylık bütçe (isteğe bağlı)</FieldLabel>
         <span className="flex h-12 items-center gap-1.5 rounded-[16px] border border-line px-4 focus-within:border-accent">
           <span className="text-[17px] font-bold text-[#9A97AE]">₺</span>
-          <input
+          <MoneyInput
             id="cat-budget"
-            inputMode="decimal"
             placeholder="Bütçe yok"
             value={budget}
-            onChange={(e) => setBudget(e.target.value)}
+            onChange={setBudget}
             className="min-w-0 flex-1 bg-transparent text-[16px] font-semibold outline-none"
           />
         </span>
