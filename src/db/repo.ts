@@ -694,6 +694,29 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
     });
   }
 
+  /**
+   * Elle yapılmış kumbara kaydını (ekle/çıkar) siler. Yatırma ya da çekime bağlı kayıt
+   * o hareketle birlikte silinir (`deleteMovement`). Silince kumbara eksiye düşecekse ya da
+   * kumbaralar bakiyeyi aşacaksa reddedilir.
+   */
+  async function deleteAllocation(id: string) {
+    return db.transaction("rw", moneyTables, async () => {
+      const a = await getOrThrow(db.potAllocations, id, "Kumbara kaydı");
+      if (a.movementId) throw new RepoError("linkedRecord", "Bu kayıt bir hesap hareketine bağlı; hareketle birlikte silinir.");
+      const pot = await getOrThrow(db.pots, a.potId, "Kumbara");
+      await db.potAllocations.delete(id);
+      await checkPots(pot.accountId);
+    });
+  }
+
+  /** Arşivdeki kumbarayı boş olarak geri getirir. */
+  async function unarchivePot(id: string) {
+    return db.transaction("rw", db.pots, async () => {
+      const pot = await getOrThrow(db.pots, id, "Kumbara");
+      if (pot.archived) await db.pots.update(id, { archived: false });
+    });
+  }
+
   /** Kumbara arşivlenir; içindeki tutar ayrılmamış bakiyeye geri döner. */
   async function archivePot(id: string) {
     return db.transaction("rw", moneyTables, async () => {
@@ -744,6 +767,8 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
     updatePot,
     allocate,
     archivePot,
+    deleteAllocation,
+    unarchivePot,
   };
 }
 

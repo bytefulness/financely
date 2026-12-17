@@ -4,9 +4,9 @@ import type { AssetsView, PotView } from "../../domain/assets";
 import { monthShort, shortDate } from "../../domain/format";
 import { parseTL } from "../../domain/money";
 import { reachesTarget } from "../../domain/pots";
-import type { Pot } from "../../domain/schemas";
+import type { Movement, Pot, PotAllocation } from "../../domain/schemas";
 import { ConfirmSheet } from "../../ui/ConfirmSheet";
-import { MountainIcon, PlusIcon, ShieldIcon, TvIcon } from "../../ui/icons";
+import { ChevronDownIcon, MountainIcon, PlusIcon, ShieldIcon, TrashIcon, TvIcon } from "../../ui/icons";
 import { useMoney } from "../../ui/privacy";
 import { ErrorText, FieldLabel, PrimaryButton, Segmented, cx } from "../../ui/primitives";
 import { Sheet } from "../../ui/Sheet";
@@ -75,6 +75,8 @@ type Open = { kind: "new" } | { kind: "edit"; id: string } | { kind: "detail"; i
 
 export function PotsSection({ view }: { view: AssetsView }) {
   const money = useMoney();
+  const ledger = useLedger();
+  const archived = (ledger?.pots ?? []).filter((p) => p.archived);
   const [open, setOpen] = useState<Open>(null);
   const close = () => setOpen(null);
   const pot = open && open.kind !== "new" ? view.pots.find((p) => p.id === open.id) : undefined;
@@ -127,6 +129,29 @@ export function PotsSection({ view }: { view: AssetsView }) {
         <span className="font-bold text-ink">{money.tl(view.unallocated)}</span>
       </p>
 
+      {archived.length > 0 && (
+        <details className="group rounded-card bg-surface px-4 shadow-soft">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between text-[13px] font-semibold text-muted [&::-webkit-details-marker]:hidden">
+            Arşivdeki kumbaralar ({archived.length})
+            <ChevronDownIcon size={16} className="transition-transform group-open:rotate-180" />
+          </summary>
+          <ul className="pb-1.5">
+            {archived.map((p) => (
+              <li key={p.id} className="flex min-h-12 items-center justify-between gap-3 border-t border-line-soft">
+                <span className="truncate text-body">{p.name}</span>
+                <button
+                  type="button"
+                  onClick={() => void undoable(() => repo.unarchivePot(p.id), `${p.name} geri getirildi`, "success")}
+                  className="flex h-11 flex-none items-center rounded-full px-3 text-[13px] font-bold text-accent-ink"
+                >
+                  Geri getir
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
       <Sheet open={open?.kind === "new" || open?.kind === "edit"} onClose={close} title={open?.kind === "edit" ? "Kumbarayı düzenle" : "Yeni kumbara"}>
         {(open?.kind === "new" || (open?.kind === "edit" && pot)) && <PotForm key={open.kind === "edit" ? open.id : "new"} pot={open.kind === "edit" ? pot : undefined} onDone={close} />}
       </Sheet>
@@ -145,7 +170,7 @@ export function PotsSection({ view }: { view: AssetsView }) {
       </Sheet>
 
       <ConfirmSheet open={open?.kind === "archive"} title={`${pot?.name ?? "Kumbara"} arşivlensin mi?`} confirmLabel="Arşivle" onConfirm={archive} onClose={close}>
-        İçindeki {money.tl(pot?.balance ?? 0)} ayrılmamış bakiyeye döner. Geçmiş kayıtlar silinmez.
+        İçindeki {money.tl(pot?.balance ?? 0)} hesapta serbest kalır. Kumbara listeden kalkar; “Arşivdeki kumbaralar”dan geri getirebilirsin.
       </ConfirmSheet>
     </section>
   );
@@ -231,6 +256,8 @@ function PotForm({ pot, onDone }: { pot?: PotView; onDone: () => void }) {
   );
 }
 
+const RECORDS_SHOWN = 6;
+
 function PotDetail({
   pot,
   unallocated,
@@ -252,18 +279,28 @@ function PotDetail({
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  const [linked, setLinked] = useState<{ record: PotAllocation; movement: Movement } | null>(null);
 
+  const free = Math.max(0, unallocated);
   const amount = parseTL(text);
-  const limit = dir === "add" ? Math.max(0, unallocated) : pot.balance;
+  const limit = dir === "add" ? free : pot.balance;
   const over = amount !== null && amount > limit;
-  const history = (ledger?.potAllocations ?? [])
+  const movementById = new Map((ledger?.movements ?? []).map((m) => [m.id, m]));
+  const records = (ledger?.potAllocations ?? [])
     .filter((a) => a.potId === pot.id)
-    .sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? 1 : -1))
-    .slice(0, 4);
+    .sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? 1 : -1));
+  const shown = showAll ? records : records.slice(0, RECORDS_SHOWN);
+
+  function recordLabel(a: PotAllocation): string {
+    const m = a.movementId ? movementById.get(a.movementId) : undefined;
+    if (!m) return a.amount > 0 ? "Eklendi" : "Çıkarıldı";
+    return m.type === "deposit" ? "Hesaba yatırma" : m.type === "withdraw" ? "Hesaptan çekim" : "Altına aktarım";
+  }
 
   async function save() {
     if (amount === null || amount <= 0) return setError("Tutarı gir.");
-    if (over) return setError(dir === "add" ? "Ayrılmamış bakiye yetmiyor." : "Kumbarada bu kadar para yok.");
+    if (over) return setError(dir === "add" ? "Hesapta bu kadar ayrılmamış para yok." : "Kumbarada bu kadar para yok.");
     setBusy(true);
     try {
       const goal = dir === "add" && reachesTarget(pot.balance, pot.balance + amount, pot.target);
@@ -280,9 +317,33 @@ function PotDetail({
     }
   }
 
+  async function removeRecord(a: PotAllocation) {
+    const m = a.movementId ? movementById.get(a.movementId) : undefined;
+    if (m) return setLinked({ record: a, movement: m });
+    try {
+      await undoable(() => repo.deleteAllocation(a.id), "Kumbara kaydı silindi", "remove");
+    } catch (e) {
+      toast(errorText(e) === "Kaydedilemedi." ? "Silinemedi." : errorText(e), "error");
+    }
+  }
+
+  async function removeLinked() {
+    if (!linked) return;
+    const { movement } = linked;
+    setLinked(null);
+    try {
+      await undoable(() => repo.deleteMovement(movement.id), `${MOVEMENT_LABEL[movement.type]} silindi`, "remove");
+    } catch (e) {
+      toast(errorText(e) === "Kaydedilemedi." ? "Silinemedi." : errorText(e), "error");
+    }
+  }
+
   return (
     <>
       <PotCard pot={pot} wide />
+      <p className="-mt-1 text-label leading-snug font-medium text-muted">
+        Kumbara, hesabındaki paranın bir kısmını bu hedef için ayırır. Para hesapta kalır; ekleyip çıkarınca hesapta hareket olmaz.
+      </p>
       <Segmented
         label="Kumbara işlemi"
         value={dir}
@@ -291,41 +352,97 @@ function PotDetail({
           setError(null);
         }}
         options={[
-          { value: "add", label: "Ayır" },
-          { value: "remove", label: "Geri al" },
+          { value: "add", label: "Para ekle" },
+          { value: "remove", label: "Para çıkar" },
         ]}
       />
-      <AmountField big label={dir === "add" ? "Kumbaraya ayrılacak tutar" : "Ayrılmamışa dönecek tutar"} value={text} onChange={setText} />
-      <p className={cx("-mt-1 text-label font-medium", over ? "text-[#c2364b]" : "text-muted")}>
-        {dir === "add" ? `Ayrılmamış bakiye ${money.tl(Math.max(0, unallocated))}` : `Kumbarada ${money.tl(pot.balance)}`} · hesapta para hareketi olmaz.
-      </p>
-      {error && <ErrorText>{error}</ErrorText>}
-      <PrimaryButton onClick={save} disabled={busy}>
-        {dir === "add" ? "Kumbaraya ayır" : "Ayrılmamışa geri al"}
-      </PrimaryButton>
-      <button
-        type="button"
-        onClick={() => {
-          onDone();
-          sheets.openMovement("deposit", pot.id);
-        }}
-        className="-mt-1 h-11 rounded-full text-[14px] font-bold text-accent-ink"
-      >
-        Hesaba yeni para yatır ve bu kumbaraya ayır
-      </button>
 
-      {history.length > 0 && (
-        <div className="flex flex-col">
-          <h3 className="pb-1 text-label font-bold text-muted">Son kayıtlar</h3>
-          {history.map((a) => (
-            <div key={a.id} className="flex h-11 items-center justify-between border-b border-line-soft text-body last:border-0">
-              <span className="text-muted">
-                {shortDate(a.date, today)} · {a.movementId ? (a.amount > 0 ? "yatırma" : "çekim") : a.amount > 0 ? "ayrıldı" : "geri alındı"}
-              </span>
-              <span className={cx("font-bold", a.amount > 0 ? "text-accent-ink" : "text-ink")}>{money.delta(a.amount)}</span>
-            </div>
-          ))}
+      {dir === "add" && free === 0 ? (
+        <div className="flex flex-col gap-3 rounded-[20px] bg-accent-soft p-4">
+          <span className="flex flex-col gap-1">
+            <span className="text-body font-bold">Hesapta ayrılmamış para yok</span>
+            <span className="text-label leading-snug text-muted">
+              Hesaptaki paranın hepsi kumbaralarda ya da henüz bakiye girilmedi. Kumbaraya eklemek için hesaba para yatır ya da güncel bakiyeni gir.
+            </span>
+          </span>
+          <PrimaryButton
+            onClick={() => {
+              onDone();
+              sheets.openMovement("deposit", pot.id);
+            }}
+          >
+            Para yatır ve bu kumbaraya ekle
+          </PrimaryButton>
+          <button
+            type="button"
+            onClick={() => {
+              onDone();
+              sheets.openBalance();
+            }}
+            className="-mt-1 h-11 text-[14px] font-bold text-accent-ink"
+          >
+            Bakiye gir
+          </button>
         </div>
+      ) : dir === "remove" && pot.balance === 0 ? (
+        <p className="rounded-[20px] bg-bg p-4 text-label leading-snug font-medium text-muted">Kumbarada para yok; çıkarılacak bir şey yok.</p>
+      ) : (
+        <>
+          <AmountField big label={dir === "add" ? "Eklenecek tutar" : "Çıkarılacak tutar"} value={text} onChange={setText} />
+          <p className={cx("-mt-1 text-label leading-snug font-medium", over ? "text-[#c2364b]" : "text-muted")}>
+            {dir === "add"
+              ? `Hesapta kumbaralara ayrılmamış ${money.tl(free)} var; buradan eklenir.`
+              : `Kumbarada ${money.tl(pot.balance)} var; çıkan tutar hesapta serbest kalır.`}
+          </p>
+          {error && <ErrorText>{error}</ErrorText>}
+          <PrimaryButton onClick={save} disabled={busy}>
+            {dir === "add" ? "Kumbaraya ekle" : "Kumbaradan çıkar"}
+          </PrimaryButton>
+          {dir === "add" && (
+            <button
+              type="button"
+              onClick={() => {
+                onDone();
+                sheets.openMovement("deposit", pot.id);
+              }}
+              className="-mt-1 h-11 rounded-full text-[14px] font-bold text-accent-ink"
+            >
+              Hesaba yeni para yatırarak ekle
+            </button>
+          )}
+        </>
+      )}
+
+      {records.length > 0 && (
+        <section className="flex flex-col" aria-labelledby="pot-records">
+          <h3 id="pot-records" className="pb-1 text-label font-bold text-muted">
+            Kayıtlar
+          </h3>
+          <ul>
+            {shown.map((a) => (
+              <li key={a.id} className="flex min-h-12 items-center gap-2 border-b border-line-soft last:border-0">
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate text-body">{recordLabel(a)}</span>
+                  <span className="text-label text-muted">{shortDate(a.date, today)}</span>
+                </span>
+                <span className={cx("text-body font-bold", a.amount > 0 ? "text-accent-ink" : "text-ink")}>{money.delta(a.amount)}</span>
+                <button
+                  type="button"
+                  onClick={() => void removeRecord(a)}
+                  aria-label={`${shortDate(a.date, today)} ${recordLabel(a)} kaydını sil`}
+                  className="-mr-2 flex size-11 flex-none items-center justify-center rounded-[14px] text-faint"
+                >
+                  <TrashIcon size={16} />
+                </button>
+              </li>
+            ))}
+          </ul>
+          {records.length > RECORDS_SHOWN && (
+            <button type="button" onClick={() => setShowAll((v) => !v)} className="h-11 text-[13px] font-bold text-accent-ink">
+              {showAll ? "Daha az göster" : `Tümünü göster (${records.length})`}
+            </button>
+          )}
+        </section>
       )}
 
       <div className="grid grid-cols-2 gap-2">
@@ -336,6 +453,20 @@ function PotDetail({
           Arşivle
         </button>
       </div>
+
+      <ConfirmSheet
+        open={linked !== null}
+        title={`${linked ? MOVEMENT_LABEL[linked.movement.type] : ""} silinsin mi?`}
+        confirmLabel="Sil"
+        onConfirm={removeLinked}
+        onClose={() => setLinked(null)}
+      >
+        Bu kayıt {linked ? shortDate(linked.movement.date, today) : ""} tarihli {linked ? money.tl(linked.movement.amount) : ""} tutarındaki{" "}
+        {linked ? MOVEMENT_LABEL[linked.movement.type].toLocaleLowerCase("tr") : ""} hareketine bağlı. Hesaptaki hareket ve kumbara kaydı birlikte
+        silinir.
+      </ConfirmSheet>
     </>
   );
 }
+
+const MOVEMENT_LABEL: Record<Movement["type"], string> = { deposit: "Yatırma", withdraw: "Çekim", transfer: "Aktarım" };

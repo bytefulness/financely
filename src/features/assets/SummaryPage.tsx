@@ -8,6 +8,7 @@ import { useMoney } from "../../ui/privacy";
 import { BackHeader, Card, IconTile } from "../../ui/primitives";
 import { useToday } from "../../ui/useToday";
 import { useAssetSheets } from "./AssetSheets";
+import { GoldRecords } from "./GoldRecords";
 import { Sparkline, useAssets } from "./parts";
 
 export function SummaryPage() {
@@ -129,6 +130,8 @@ export function SummaryPage() {
       <p className="text-label leading-normal font-medium text-muted">
         Oran, girdiğin iki bakiye arasındaki gerçek büyümeden hesaplanır; yatırdığın tutarlar düşülür. Altın fiyatını sen girersin, bütün hesaplarda son girilen değer kullanılır.
       </p>
+
+      <GoldRecords />
     </div>
   );
 }

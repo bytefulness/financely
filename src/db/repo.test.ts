@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto";
 import { ZodError } from "zod";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { assetsView } from "../domain/assets";
 import { goldPosition, goldValue, latestPrice } from "../domain/gold";
 import { netWorth } from "../domain/portfolio";
 import { PotInvariantError, potBalance } from "../domain/pots";
@@ -297,6 +298,25 @@ describe("kumbaralar", () => {
     await repo.allocate({ potId: tatil, date: TODAY, amount: TL(13_000) });
   });
 
+  it("elle yapılan kayıt silinir; kumbarayı eksiye düşürecek ya da harekete bağlı kayıt silinmez", async () => {
+    const out = await repo.allocate({ potId: tatil, date: TODAY, amount: -TL(2_000) });
+    const add = (await db.potAllocations.where("potId").equals(tatil).toArray()).find((a) => a.amount === TL(12_000))!;
+    await expect(repo.deleteAllocation(add.id)).rejects.toBeInstanceOf(PotInvariantError);
+    await repo.deleteAllocation(out.id);
+    expect((await pots()).tatil).toBe(TL(12_000));
+    await repo.deposit({ date: TODAY, amount: TL(1_000), potId: araba });
+    const linked = (await db.potAllocations.toArray()).find((a) => a.movementId)!;
+    await rejects(repo.deleteAllocation(linked.id), "linkedRecord");
+  });
+
+  it("arşivdeki kumbara boş olarak geri gelir", async () => {
+    await repo.archivePot(tatil);
+    await repo.unarchivePot(tatil);
+    expect((await db.pots.get(tatil))!.archived).toBe(false);
+    expect((await pots()).tatil).toBe(0);
+    await repo.allocate({ potId: tatil, date: TODAY, amount: TL(100) });
+  });
+
   it("kumbarayı eksiye düşüren çıkarma reddedilir", async () => {
     await expect(repo.allocate({ potId: tatil, date: TODAY, amount: TL(-12_001) })).rejects.toBeInstanceOf(PotInvariantError);
   });
@@ -443,5 +463,34 @@ describe("düzenli ödemeler", () => {
   it("geçersiz girdi reddedilir", async () => {
     await expect(r.addRecurring({ name: "", amount: TL(1), categoryId: await category(), day: 1, auto: false })).rejects.toBeInstanceOf(ZodError);
     await expect(r.addRecurring({ name: "X", amount: TL(1), categoryId: await category(), day: 32, auto: false })).rejects.toBeInstanceOf(ZodError);
+  });
+});
+
+describe("ayrılmamış bakiye", () => {
+  it("tahmini bakiyede ekranda görünen ayrılmamış tutarın tamamı kumbaraya ayrılabilir", async () => {
+    // Tahmini bugünkü bakiyesi tam liraya YUKARI yuvarlanan bir ikinci bakiye seç (eski hata tam bu durumdaydı).
+    let second = 0;
+    for (let k = 0; k < 500 && !second; k++) {
+      const b = 10_123_457 + k * 37;
+      const e = estimateBalance([{ date: "2026-11-01", balance: TL(100_000) }, { date: "2026-12-01", balance: b }], [], TODAY);
+      if (e.status === "estimated" && e.balance % 100 >= 50) second = b;
+    }
+    expect(second).toBeGreaterThan(0);
+    await repo.setBalance({ date: "2026-11-01", balance: TL(100_000) });
+    await repo.setBalance({ date: "2026-12-01", balance: second });
+    const pot = await repo.addPot({ name: "Tatil", kind: "saving", target: TL(500_000), style: "violet" });
+    const ledger = {
+      accounts: await db.accounts.toArray(),
+      snapshots: await db.snapshots.toArray(),
+      movements: await db.movements.toArray(),
+      goldTrades: await db.goldTrades.toArray(),
+      goldPrices: await db.goldPrices.toArray(),
+      pots: await db.pots.toArray(),
+      potAllocations: await db.potAllocations.toArray(),
+    };
+    const view = assetsView(ledger, PROFIT_ACCOUNT_ID, TODAY);
+    expect(view.account.estimate.status).toBe("estimated");
+    expect(view.unallocated % 100).toBe(0);
+    await repo.allocate({ potId: pot.id, date: TODAY, amount: view.unallocated });
   });
 });
