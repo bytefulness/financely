@@ -15,7 +15,7 @@ import { DateChip } from "../../ui/DateChip";
 import { Keypad } from "../../ui/Keypad";
 import { ErrorText, PrimaryButton, cx } from "../../ui/primitives";
 import { Sheet } from "../../ui/Sheet";
-import { toast } from "../../ui/Toast";
+import { undoable } from "../../ui/undoable";
 import { useToday } from "../../ui/useToday";
 
 type QuickAddApi = { openNew: () => void; openEdit: (e: Expense) => void };
@@ -109,12 +109,12 @@ function QuickAddForm({ editing, onDone }: { editing: Expense | null; onDone: ()
       const thisMonth = splitInstallments(kurus, count)[0]!;
       const crossing = budgetCrossing(before, before + thisMonth, monthlyBudget(categories ?? []));
       const full = { ...input, installments: count, cutoff };
-      if (editing) await repo.replaceExpense(editing.id, full);
-      else await repo.addExpense(full);
       const saved = (editing ? "Harcama güncellendi" : "Harcama kaydedildi") + (count > 1 ? ` · ${count} taksit` : "");
-      if (crossing === "over") toast(`${saved} · aylık bütçe aşıldı`, "warn");
-      else if (crossing === "near") toast(`${saved} · bütçenin %90'ı doldu`, "warn");
-      else toast(saved, "success");
+      await undoable(
+        () => (editing ? repo.replaceExpense(editing.id, full) : repo.addExpense(full)),
+        crossing === "over" ? `${saved} · aylık bütçe aşıldı` : crossing === "near" ? `${saved} · bütçenin %90'ı doldu` : saved,
+        crossing ? "warn" : "success",
+      );
       onDone();
     } catch (e) {
       setError(e instanceof RepoError ? e.message : e instanceof ZodError ? "Girdiğin bilgileri kontrol et." : "Kaydedilemedi.");
@@ -125,9 +125,9 @@ function QuickAddForm({ editing, onDone }: { editing: Expense | null; onDone: ()
 
   async function remove() {
     if (!editing) return;
-    const n = await repo.deleteExpense(editing.id);
-    toast(n > 1 ? `Taksitli harcama silindi · ${n} taksit` : "Harcama silindi", "remove");
+    const id = editing.id;
     onDone();
+    await undoable(() => repo.deleteExpense(id), (n) => (n > 1 ? `Taksitli harcama silindi · ${n} taksit` : "Harcama silindi"), "remove");
   }
 
   return (

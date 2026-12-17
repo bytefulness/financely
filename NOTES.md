@@ -64,6 +64,10 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
    harf duyarsız (`fold`), kelimelerin hepsi geçmeli; kategori (çoklu), tutar aralığı (ters girilirse yer değişir), tarih
    ön ayarı (Tümü / 30 gün / 3 ay / bu yıl). Filtre adreste (`q, k, min, max, d`; tutarlar kuruş). Gelecek taksitler
    sonuçta yok. Sonuçlar aylara bölünür; ilk 200 satır çizilir, sayı ve toplam hepsinden.
+12. Geri al (`src/db/undo.ts`, `ui/undoable.ts`): her yazma `undoable(fn, mesaj, ses)` ile çalışır; işlem bütün tabloları
+   kilitleyen tek transaction'da yürür, Dexie kancaları değişen satırların önceki/sonraki halini tutar. Bildirimdeki
+   "Geri al" (6 sn) satırları önceki haline döndürür; arada satır değiştiyse hiçbir şeye dokunmadan reddeder. Yedekten
+   geri yükleme geri alınamaz (onay soruluyor). Yeni bir yazma eklerken `repo.x()`'i doğrudan değil `undoable` ile çağır.
 
 ## Tasarımdan çıkarılanlar (kalan ekranlar)
 

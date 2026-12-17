@@ -9,7 +9,7 @@ import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { PlusIcon } from "../../ui/icons";
 import { useMoney } from "../../ui/privacy";
 import { BackHeader, EmptyNote, IconTile, PrimaryButton } from "../../ui/primitives";
-import { toast } from "../../ui/Toast";
+import { undoable } from "../../ui/undoable";
 import { useToday } from "../../ui/useToday";
 import { RecurringSheet } from "./RecurringSheet";
 
@@ -25,8 +25,8 @@ export function RecurringPage() {
 
   async function confirmDelete() {
     if (!deleting) return;
-    await repo.deleteRecurring(deleting.id);
-    toast("Düzenli ödeme silindi", "remove");
+    const id = deleting.id;
+    await undoable(() => repo.deleteRecurring(id), "Düzenli ödeme silindi", "remove");
     setDeleting(null);
     setEditing(null);
   }

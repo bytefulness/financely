@@ -8,6 +8,7 @@ import { GripIcon, PlusIcon, TrashIcon } from "../../ui/icons";
 import { useMoney } from "../../ui/privacy";
 import { BackHeader, IconTile, PrimaryButton, cx } from "../../ui/primitives";
 import { toast } from "../../ui/Toast";
+import { undoable } from "../../ui/undoable";
 import { CategorySheet } from "./CategorySheet";
 
 const ROW_H = 58;
@@ -87,8 +88,8 @@ export function CategoriesPage() {
 
   async function confirmDelete() {
     if (!deleting) return;
-    const { movedExpenses } = await repo.deleteCategory(deleting.id);
-    toast(movedExpenses ? `${movedExpenses} harcama “Diğer”e taşındı` : "Kategori silindi", "remove");
+    const id = deleting.id;
+    await undoable(() => repo.deleteCategory(id), ({ movedExpenses }) => (movedExpenses ? `Kategori silindi · ${movedExpenses} harcama “Diğer”e taşındı` : "Kategori silindi"), "remove");
     setDeleting(null);
   }
 

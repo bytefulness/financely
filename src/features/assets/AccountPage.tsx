@@ -10,6 +10,7 @@ import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { useMoney } from "../../ui/privacy";
 import { BackHeader, ChoiceChip, EmptyNote, cx } from "../../ui/primitives";
 import { toast } from "../../ui/Toast";
+import { undoable } from "../../ui/undoable";
 import { useToday } from "../../ui/useToday";
 import { useAssets } from "./parts";
 
@@ -72,9 +73,8 @@ export function AccountPage() {
   async function remove() {
     if (!deleting) return;
     try {
-      if (deleting.isSnapshot) await repo.deleteSnapshot(deleting.id);
-      else await repo.deleteMovement(deleting.id);
-      toast("Silindi", "remove");
+      const row = deleting;
+      await undoable(() => (row.isSnapshot ? repo.deleteSnapshot(row.id) : repo.deleteMovement(row.id)), `${row.title} silindi`, "remove");
     } catch (e) {
       toast(e instanceof RepoError || (e instanceof Error && e.name === "PotInvariantError") ? e.message : "Silinemedi", "error");
     }

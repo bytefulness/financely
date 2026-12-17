@@ -6,7 +6,7 @@ import type { Category } from "../../domain/schemas";
 import { CATEGORY_ICON_LABELS, CategoryIcon } from "../../ui/categoryIcons";
 import { ErrorText, FieldLabel, PrimaryButton, cx } from "../../ui/primitives";
 import { Sheet } from "../../ui/Sheet";
-import { toast } from "../../ui/Toast";
+import { undoable } from "../../ui/undoable";
 
 export function CategorySheet({ open, category, onClose }: { open: boolean; category: Category | null; onClose: () => void }) {
   return (
@@ -32,9 +32,11 @@ function CategoryForm({ category, onDone }: { category: Category | null; onDone:
       monthlyBudget = k === 0 ? null : k;
     }
     try {
-      if (category) await repo.updateCategory(category.id, { name: trimmed, icon, monthlyBudget });
-      else await repo.addCategory({ name: trimmed, icon, monthlyBudget });
-      toast(category ? "Kategori güncellendi" : "Kategori eklendi", "success");
+      await undoable(
+        () => (category ? repo.updateCategory(category.id, { name: trimmed, icon, monthlyBudget }) : repo.addCategory({ name: trimmed, icon, monthlyBudget })),
+        category ? "Kategori güncellendi" : "Kategori eklendi",
+        "success",
+      );
       onDone();
     } catch (e) {
       setError(e instanceof RepoError ? e.message : e instanceof ZodError ? "Ad en fazla 32 karakter olabilir." : "Kaydedilemedi.");
