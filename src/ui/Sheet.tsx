@@ -10,11 +10,13 @@ export function Sheet({
   onClose,
   title,
   children,
+  titleId,
 }: {
   open: boolean;
   onClose: () => void;
-  title: string;
+  title: ReactNode;
   children: ReactNode;
+  titleId?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
 
@@ -25,32 +27,43 @@ export function Sheet({
     if (!open && dialog.open) dialog.close();
   }, [open]);
 
+  // Kapanınca içerik sıfırlansın: açık değilken çocukları çizme.
   return (
     <dialog
       ref={ref}
-      aria-label={title}
+      aria-labelledby={titleId}
+      aria-label={titleId ? undefined : typeof title === "string" ? title : undefined}
       onClose={onClose}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
       onClick={(e) => {
-        // Arka plana (dialog'un kendisine) tıklanınca kapat.
         if (e.target === e.currentTarget) onClose();
       }}
-      className="m-0 mt-auto mx-auto w-full max-w-[430px] max-h-[92dvh] rounded-t-[28px] bg-surface p-0 text-ink backdrop:bg-ink/40"
+      className="m-0 mx-auto mt-auto max-h-[94dvh] w-full max-w-[430px] overflow-y-auto overscroll-contain rounded-t-[32px] bg-surface p-0 text-ink backdrop:bg-ink/45"
     >
-      <div className="flex flex-col gap-4 px-5 pt-3 pb-[max(24px,env(safe-area-inset-bottom))]">
-        <div className="mx-auto h-1 w-10 rounded-full bg-line" aria-hidden="true" />
-        <header className="flex items-center justify-between">
-          <h2 className="text-[20px] font-bold">{title}</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Kapat"
-            className="flex size-11 items-center justify-center rounded-full bg-bg text-ink"
-          >
-            <CloseIcon size={18} />
-          </button>
-        </header>
-        {children}
-      </div>
+      {open && (
+        <div className="flex flex-col gap-4 px-5 pt-2.5 pb-[max(24px,env(safe-area-inset-bottom))]">
+          <div className="mx-auto h-[5px] w-10 flex-none rounded-full bg-line" aria-hidden="true" />
+          <header className="flex items-center justify-between gap-3">
+            <h2 id={titleId} className="text-[17px] font-bold">
+              {title}
+            </h2>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Kapat"
+              className="-mr-1 flex size-11 flex-none items-center justify-center rounded-full"
+            >
+              <span className="flex size-9 items-center justify-center rounded-full bg-bg text-ink">
+                <CloseIcon size={16} />
+              </span>
+            </button>
+          </header>
+          {children}
+        </div>
+      )}
     </dialog>
   );
 }

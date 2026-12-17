@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { PageStub } from "../../ui/PageStub";
+import { CategoriesPage } from "../../features/categories/CategoriesPage";
 
 export const Route = createFileRoute("/harcamalar/kategoriler")({
-  component: () => <PageStub title="Kategoriler" step={4} />,
+  component: CategoriesPage,
 });

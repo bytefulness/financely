@@ -1,0 +1,118 @@
+import { describe, expect, it } from "vitest";
+import {
+  budgetRatio,
+  categoryTotals,
+  changeRatio,
+  inMonth,
+  isMonthClosed,
+  monthlyBudget,
+  totalOf,
+  weeklyBuckets,
+} from "./expenses";
+import { dateChipLabel, greeting, monthFrom, monthIn, monthLabel, percentWithSuffix, relativeDay, shortDate } from "./format";
+
+const e = (date: string, amount: number, categoryId = "a") => ({ date, amount, categoryId });
+
+describe("harcama toplamları", () => {
+  const list = [e("2026-11-30", 500), e("2026-12-01", 100), e("2026-12-17", 250, "b"), e("2026-12-31", 50)];
+
+  it("ay filtresi ve toplam", () => {
+    expect(totalOf(inMonth(list, "2026-12"))).toBe(400);
+  });
+
+  it("kategori toplamları", () => {
+    expect(categoryTotals(inMonth(list, "2026-12"))).toEqual(new Map([["a", 150], ["b", 250]]));
+  });
+});
+
+describe("bütçe", () => {
+  it("bütçesi olan etkin kategorilerin toplamı", () => {
+    expect(
+      monthlyBudget([
+        { monthlyBudget: 1_000, archived: false },
+        { monthlyBudget: null, archived: false },
+        { monthlyBudget: 500, archived: true },
+        { monthlyBudget: 0, archived: false },
+      ]),
+    ).toBe(1_000);
+    expect(monthlyBudget([{ monthlyBudget: null, archived: false }])).toBeNull();
+  });
+
+  it("bütçe yüzdesi ve önceki aya göre fark", () => {
+    expect(budgetRatio(900, 1_000)).toBe(0.9);
+    expect(budgetRatio(900, null)).toBeNull();
+    expect(budgetRatio(900, 0)).toBeNull();
+    expect(changeRatio(1_085, 1_000)).toBeCloseTo(0.085);
+    expect(changeRatio(100, 0)).toBeNull();
+  });
+});
+
+describe("haftalık", () => {
+  it("1–7, 8–14, 15–21, 22–son; devam eden hafta işaretli", () => {
+    const w = weeklyBuckets([e("2026-12-07", 1), e("2026-12-08", 2), e("2026-12-17", 3), e("2026-12-31", 4)], "2026-12", "2026-12-17");
+    expect(w.map((b) => [b.from, b.to, b.total, b.status])).toEqual([
+      ["2026-12-01", "2026-12-07", 1, "past"],
+      ["2026-12-08", "2026-12-14", 2, "past"],
+      ["2026-12-15", "2026-12-21", 3, "current"],
+      ["2026-12-22", "2026-12-31", 4, "future"],
+    ]);
+  });
+
+  it("şubatta son hafta 22–28", () => {
+    expect(weeklyBuckets([], "2026-02", "2026-12-17").at(-1)).toMatchObject({ to: "2026-02-28", status: "past" });
+  });
+
+  it("ay kapandı mı", () => {
+    expect(isMonthClosed("2026-11", "2026-12-01")).toBe(true);
+    expect(isMonthClosed("2026-12", "2026-12-31")).toBe(false);
+  });
+});
+
+describe("biçim", () => {
+  it("ay adları ve ekler", () => {
+    expect(monthLabel("2026-12")).toBe("Aralık 2026");
+    expect(monthFrom("2026-11")).toBe("Kasım'dan");
+    expect(monthFrom("2026-12")).toBe("Aralık'tan");
+    expect(monthFrom("2026-09")).toBe("Eylül'den");
+    expect(monthIn("2026-09")).toBe("Eylül'de");
+    expect(monthIn("2026-04")).toBe("Nisan'da");
+  });
+
+  it("göreli gün", () => {
+    expect(relativeDay("2026-12-17", "2026-12-17")).toBe("Bugün");
+    expect(relativeDay("2026-12-16", "2026-12-17")).toBe("Dün");
+    expect(relativeDay("2026-12-31", "2027-01-01")).toBe("Dün");
+    expect(relativeDay("2026-12-03", "2026-12-17")).toBe("3 Ara");
+    expect(shortDate("2025-12-03", "2026-12-17")).toBe("3 Ara 2025");
+    expect(dateChipLabel("2026-12-17", "2026-12-17")).toBe("Bugün, 17 Ara");
+  });
+
+  it("selamlama sınırları", () => {
+    expect([4, 5, 11, 12, 17, 18, 22, 23, 0].map(greeting)).toEqual([
+      "İyi geceler",
+      "Günaydın",
+      "Günaydın",
+      "İyi günler",
+      "İyi günler",
+      "İyi akşamlar",
+      "İyi akşamlar",
+      "İyi geceler",
+      "İyi geceler",
+    ]);
+  });
+
+  it("yüzde iyelik eki", () => {
+    expect([0.9, 0.5, 1, 0.33, 0.06, 0.4, 1.2, 0.01, 0.09, 0].map(percentWithSuffix)).toEqual([
+      "%90'ı",
+      "%50'si",
+      "%100'ü",
+      "%33'ü",
+      "%6'sı",
+      "%40'ı",
+      "%120'si",
+      "%1'i",
+      "%9'u",
+      "%0'ı",
+    ]);
+  });
+});

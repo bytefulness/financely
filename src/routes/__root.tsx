@@ -1,7 +1,7 @@
 import { Link, Outlet, createRootRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { QuickAddProvider, useQuickAdd } from "../features/quick-add/QuickAdd";
 import { PillNav } from "../ui/PillNav";
-import { Sheet } from "../ui/Sheet";
+import { Toaster } from "../ui/Toast";
 
 export const Route = createRootRoute({
   component: RootLayout,
@@ -9,19 +9,22 @@ export const Route = createRootRoute({
 });
 
 function RootLayout() {
-  const [quickAddOpen, setQuickAddOpen] = useState(false);
-
   return (
-    <div className="mx-auto min-h-dvh w-full max-w-[430px] px-5 pt-[max(24px,env(safe-area-inset-top))] pb-[calc(112px+env(safe-area-inset-bottom))]">
-      <main>
-        <Outlet />
-      </main>
-      <PillNav onQuickAdd={() => setQuickAddOpen(true)} />
-      <Sheet open={quickAddOpen} onClose={() => setQuickAddOpen(false)} title="Hızlı ekle">
-        <p className="text-body text-muted">Hızlı ekleme 4. adımda yapılacak.</p>
-      </Sheet>
-    </div>
+    <QuickAddProvider>
+      <div className="mx-auto min-h-dvh w-full max-w-[430px] px-5 pt-[max(24px,env(safe-area-inset-top))] pb-[calc(112px+env(safe-area-inset-bottom))]">
+        <main>
+          <Outlet />
+        </main>
+        <Nav />
+        <Toaster />
+      </div>
+    </QuickAddProvider>
   );
+}
+
+function Nav() {
+  const { openNew } = useQuickAdd();
+  return <PillNav onQuickAdd={openNew} />;
 }
 
 function NotFound() {

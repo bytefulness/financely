@@ -1,0 +1,170 @@
+import { Link } from "@tanstack/react-router";
+import { useMemo } from "react";
+import { useCategories, useExpensesBetween, useFirstExpenseDay } from "../../db/queries";
+import { addMonths, firstDayOfMonth, lastDayOfMonth, monthOf, type MonthKey } from "../../domain/dates";
+import { budgetRatio, categoryTotals, monthlyBudget, totalOf, weeklyBuckets } from "../../domain/expenses";
+import { monthName, percentWithSuffix, relativeDay } from "../../domain/format";
+import { formatPercent } from "../../domain/money";
+import type { Category, Expense } from "../../domain/schemas";
+import { CategoryIcon } from "../../ui/categoryIcons";
+import { ChevronRightIcon } from "../../ui/icons";
+import { MonthPicker } from "../../ui/MonthPicker";
+import { useMoney } from "../../ui/privacy";
+import { Card, EmptyNote, IconTile, ProgressBar } from "../../ui/primitives";
+import { useToday } from "../../ui/useToday";
+import { useQuickAdd } from "../quick-add/QuickAdd";
+import { WeeklyChart } from "./WeeklyChart";
+
+export function ExpensesPage({ month, onMonthChange }: { month: MonthKey; onMonthChange: (m: MonthKey) => void }) {
+  const today = useToday();
+  const money = useMoney();
+  const thisMonth = monthOf(today);
+  const categories = useCategories();
+  const expenses = useExpensesBetween(firstDayOfMonth(month), lastDayOfMonth(month));
+  const firstDay = useFirstExpenseDay();
+
+  const catById = useMemo(() => new Map((categories ?? []).map((c) => [c.id, c])), [categories]);
+  const total = totalOf(expenses ?? []);
+  const budget = monthlyBudget(categories ?? []);
+  const ratio = budgetRatio(total, budget);
+  const weeks = weeklyBuckets(expenses ?? [], month, today);
+  const isCurrent = month === thisMonth;
+
+  const rows = useMemo(() => {
+    const totals = categoryTotals(expenses ?? []);
+    return [...totals.entries()]
+      .map(([id, amount]) => ({ cat: catById.get(id), amount }))
+      .filter((r): r is { cat: Category; amount: number } => Boolean(r.cat))
+      .sort((a, b) => b.amount - a.amount);
+  }, [expenses, catById]);
+  const maxRow = rows[0]?.amount ?? 0;
+
+  const earliest = firstDay ? monthOf(firstDay) : thisMonth;
+  const from = earliest < addMonths(thisMonth, -11) ? earliest : addMonths(thisMonth, -11);
+
+  return (
+    <div className="flex flex-col gap-4">
+      <header className="flex h-11 items-center justify-between">
+        <h1 className="text-[26px] font-bold tracking-[-0.02em]">Harcamalar</h1>
+        <MonthPicker value={month} onChange={onMonthChange} from={from} to={thisMonth} />
+      </header>
+
+      <section className="card-dark flex flex-col gap-3.5 rounded-[26px] p-5" aria-label={`${monthName(month)} toplamı`}>
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex flex-col gap-1">
+            <span className="text-label opacity-75">{isCurrent ? "Bu ay toplam" : `${monthName(month)} toplam`}</span>
+            <span className="text-[32px] leading-none font-extrabold tracking-[-0.03em]">{money.tl(total)}</span>
+          </div>
+          <Link
+            to="/harcamalar/rapor/$ay"
+            params={{ ay: month }}
+            className="glass flex h-11 flex-none items-center gap-1.5 rounded-full px-3 text-[12px] font-bold text-white"
+          >
+            Ay sonu raporu
+            <ChevronRightIcon size={13} />
+          </Link>
+        </div>
+        {budget !== null && ratio !== null ? (
+          <>
+            <ProgressBar ratio={ratio} tone="white" label="Bütçe kullanımı" />
+            <div className="flex justify-between text-label opacity-80">
+              <span>Bütçenin {money.mask(percentWithSuffix(ratio))}</span>
+              <span>{money.tl(budget)}</span>
+            </div>
+          </>
+        ) : (
+          <Link to="/harcamalar/kategoriler" className="text-label font-semibold text-white/80 underline-offset-2 hover:underline">
+            Bütçe belirlenmedi · kategorilerden ekle
+          </Link>
+        )}
+      </section>
+
+      <Card className="flex flex-col gap-1.5 p-4">
+        <h2 className="text-[15px] font-bold">Haftalık</h2>
+        <WeeklyChart weeks={weeks} />
+      </Card>
+
+      <Card className="flex flex-col gap-3 px-[18px] py-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-[15px] font-bold">Kategoriler</h2>
+          <Link to="/harcamalar/kategoriler" className="flex min-h-11 items-center text-[13px] font-semibold text-accent-ink">
+            Düzenle
+          </Link>
+        </div>
+        {rows.length === 0 ? (
+          <EmptyNote>{expenses === undefined ? "Yükleniyor…" : "Bu ay henüz harcama yok. + ile ilk harcamanı ekle."}</EmptyNote>
+        ) : (
+          <ul className="flex flex-col gap-3">
+            {rows.map(({ cat, amount }) => (
+              <li key={cat.id} className="flex items-center gap-3">
+                <IconTile size={38}>
+                  <CategoryIcon icon={cat.icon} />
+                </IconTile>
+                <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="truncate text-body">{cat.name}</span>
+                    <span className="text-body font-bold">{money.tl(amount)}</span>
+                  </div>
+                  <ProgressBar ratio={maxRow ? amount / maxRow : 0} />
+                  {cat.monthlyBudget !== null && cat.monthlyBudget > 0 && (
+                    <span className="text-[11px] font-medium text-muted">
+                      Bütçe {money.tl(cat.monthlyBudget)} · {money.hidden ? "••••" : formatPercent(amount / cat.monthlyBudget, { digits: 0 })}
+                    </span>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      <ExpenseList expenses={expenses ?? []} catById={catById} />
+    </div>
+  );
+}
+
+/** Ayın işlemleri, güne göre gruplu. Dokununca düzenleme açılır. */
+function ExpenseList({ expenses, catById }: { expenses: Expense[]; catById: Map<string, Category> }) {
+  const today = useToday();
+  const money = useMoney();
+  const { openEdit } = useQuickAdd();
+  if (expenses.length === 0) return null;
+
+  const sorted = [...expenses].sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? 1 : -1));
+  const groups: { day: string; items: Expense[] }[] = [];
+  for (const e of sorted) {
+    const g = groups.at(-1);
+    if (g && g.day === e.date) g.items.push(e);
+    else groups.push({ day: e.date, items: [e] });
+  }
+
+  return (
+    <Card className="flex flex-col px-[18px] pt-4 pb-2">
+      <h2 className="text-[15px] font-bold">İşlemler</h2>
+      {groups.map((g) => (
+        <div key={g.day} className="flex flex-col">
+          <h3 className="pt-3 pb-1 text-label font-bold text-muted">{relativeDay(g.day, today)}</h3>
+          <ul>
+            {g.items.map((e) => {
+              const cat = catById.get(e.categoryId);
+              return (
+                <li key={e.id} className="border-b border-line-soft last:border-0">
+                  <button type="button" onClick={() => openEdit(e)} className="flex min-h-[58px] w-full items-center gap-3 text-left">
+                    <IconTile size={38}>
+                      <CategoryIcon icon={cat?.icon ?? "tag"} />
+                    </IconTile>
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="truncate text-body">{cat?.name ?? "Kategori"}</span>
+                      {e.note && <span className="truncate text-label text-muted">{e.note}</span>}
+                    </span>
+                    <span className="text-body font-bold">{money.hidden ? money.tl(e.amount) : money.tl(-e.amount)}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </Card>
+  );
+}

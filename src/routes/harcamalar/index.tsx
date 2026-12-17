@@ -1,15 +1,16 @@
-import { Link, createFileRoute } from "@tanstack/react-router";
-import { PageStub } from "../../ui/PageStub";
+import { createFileRoute } from "@tanstack/react-router";
+import { isMonthKey, localToday, monthOf } from "../../domain/dates";
+import { ExpensesPage } from "../../features/expenses/ExpensesPage";
 
 export const Route = createFileRoute("/harcamalar/")({
-  component: () => (
-    <PageStub title="Harcamalar" step={4}>
-      <div className="mt-3 flex flex-col gap-2 text-body">
-        <Link to="/harcamalar/kategoriler" className="text-accent-ink">Kategoriler</Link>
-        <Link to="/harcamalar/rapor/$ay" params={{ ay: "2026-11" }} className="text-accent-ink">
-          Kasım 2026 raporu
-        </Link>
-      </div>
-    </PageStub>
-  ),
+  validateSearch: (search: Record<string, unknown>): { ay?: string } =>
+    typeof search.ay === "string" && isMonthKey(search.ay) ? { ay: search.ay } : {},
+  component: ExpensesRoute,
 });
+
+function ExpensesRoute() {
+  const { ay } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const month = ay ?? monthOf(localToday());
+  return <ExpensesPage month={month} onMonthChange={(m) => navigate({ search: { ay: m }, replace: true })} />;
+}
