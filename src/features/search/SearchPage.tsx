@@ -70,7 +70,7 @@ export function SearchPage({ params, onChange }: { params: SearchParams; onChang
           autoFocus={!filtering}
           value={filter.text}
           onChange={(e) => set({ text: e.target.value })}
-          className="min-w-0 flex-1 bg-transparent text-[15px] font-semibold outline-none [&::-webkit-search-cancel-button]:hidden"
+          className="min-w-0 flex-1 bg-transparent text-[16px] font-semibold outline-none [&::-webkit-search-cancel-button]:hidden"
         />
         {filter.text && (
           <button type="button" onClick={() => set({ text: "" })} aria-label="Aramayı temizle" className="-mr-2 flex size-10 items-center justify-center text-muted">
@@ -185,7 +185,7 @@ function AmountInput({ id, label, value, onChange }: { id: string; label: string
           const k = parseTL(e.target.value);
           if (k !== null && k >= 0) onChange(k);
         }}
-        className="w-0 min-w-0 flex-1 bg-transparent text-[15px] font-semibold outline-none"
+        className="w-0 min-w-0 flex-1 bg-transparent text-[16px] font-semibold outline-none"
       />
     </label>
   );

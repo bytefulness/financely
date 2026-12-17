@@ -115,6 +115,16 @@
 }
 
 @layer base {
+  /*
+   * iOS Safari 16px'ten küçük yazılı kutuya odaklanınca sayfayı yakınlaştırır. Boyut sınıfı
+   * olmayan kutular (tarih/ay seçicideki görünmez input ve select'ler gibi) en az 16px olsun;
+   * boyut sınıfı verilenler de 16px ya da üstünde tutulur (bkz. NOTES.md).
+   */
+  input,
+  select,
+  textarea {
+    font-size: max(16px, 1em);
+  }
   html {
     -webkit-text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;

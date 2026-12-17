@@ -215,7 +215,7 @@ function QuickAddForm({ editing, onDone }: { editing: Expense | null; onDone: ()
           value={note}
           autoFocus={!editing}
           onChange={(e) => setNote(e.target.value)}
-          className="h-11 rounded-[14px] border border-line px-3.5 text-body font-medium outline-none focus:border-accent"
+          className="h-11 rounded-[14px] border border-line px-3.5 text-[16px] font-medium outline-none focus:border-accent"
         />
       )}
 
