@@ -1,0 +1,530 @@
+import Dexie, { type Table } from "dexie";
+import { localToday, type Day } from "../domain/dates";
+import { findOversell, transferAmount } from "../domain/gold";
+import type { Kurus } from "../domain/money";
+import { allocatedTotal, assertPots, planWithdrawal, potBalances, validateWithdrawalSplit, type PotDraw } from "../domain/pots";
+import { accountFlows, estimateBalance, type Flow } from "../domain/returns";
+import {
+  BalanceSnapshot,
+  Category,
+  Expense,
+  GoldPrice,
+  GoldTrade,
+  Movement,
+  Pot,
+  PotAllocation,
+  type Account,
+} from "../domain/schemas";
+import type { FinansDB } from "./db";
+import { GOLD_ACCOUNT_ID, OTHER_CATEGORY_ID, PROFIT_ACCOUNT_ID } from "./seed";
+
+/**
+ * Yazma fonksiyonları. Her biri:
+ * 1. girdiyi Zod şemasıyla doğrular,
+ * 2. birden fazla tabloya dokunuyorsa tek bir `rw` transaction içinde yazar,
+ * 3. transaction bitmeden değişmez kuralları (kumbara toplamı ≤ bakiye, altında
+ *    eldekinden fazla satış yok) kontrol eder; ihlalde hata fırlatır ve her şey geri alınır.
+ */
+
+export type RepoErrorCode =
+  | "notFound"
+  | "otherCategoryLocked"
+  | "categoryArchived"
+  | "wrongAccount"
+  | "futureDate"
+  | "needsPotSelection"
+  | "invalidPotSplit"
+  | "potArchived"
+  | "goldOversell"
+  | "linkedRecord"
+  | "invalidOrder";
+
+export class RepoError extends Error {
+  constructor(
+    readonly code: RepoErrorCode,
+    message: string,
+    readonly details?: Record<string, unknown>,
+  ) {
+    super(message);
+    this.name = "RepoError";
+  }
+}
+
+export type WithdrawalPreview = {
+  /** Kumbaralardan düşülmesi gereken tutar; 0 ise kumbaralara dokunulmaz. */
+  shortfall: Kurus;
+  potBalances: Map<string, Kurus>;
+};
+
+export type RepoOptions = {
+  /** Bugünün günü. Testlerde sabitlenir. */
+  today?: () => Day;
+};
+
+const uuid = () => crypto.randomUUID();
+
+export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOptions = {}) {
+  // ───────────────────────── yardımcılar ─────────────────────────
+
+  function assertNotFuture(date: Day) {
+    if (date > today()) throw new RepoError("futureDate", "Gelecek tarihli kayıt girilemez.", { date });
+  }
+
+  // Üçüncü tip parametresi (ekleme tipi) tabloya göre değişir; burada yalnızca okunuyor.
+  async function getOrThrow<T>(table: Table<T, string, any>, id: string, what: string): Promise<T> {
+    const row = await table.get(id);
+    if (!row) throw new RepoError("notFound", `${what} bulunamadı.`, { id });
+    return row;
+  }
+
+  async function profitAccount(accountId: string): Promise<Account> {
+    const acc = await getOrThrow(db.accounts, accountId, "Hesap");
+    if (acc.kind !== "profitShare") throw new RepoError("wrongAccount", "Bu işlem yalnızca kâr payı hesabında yapılır.");
+    return acc;
+  }
+
+  /**
+   * Hesabın bugünkü (tahmini) bakiyesi. Hiç bakiye girişi yoksa hesap 0'dan
+   * başlamış sayılır ve yalnızca akışlar toplanır.
+   */
+  async function accountBalanceToday(accountId: string, extraFlow?: Flow): Promise<Kurus> {
+    const t = today();
+    const [snaps, movements] = await Promise.all([
+      db.snapshots.where("[accountId+date]").between([accountId, Dexie.minKey], [accountId, Dexie.maxKey]).toArray(),
+      db.movements.toArray(),
+    ]);
+    const flows = accountFlows(movements, accountId);
+    if (extraFlow) flows.push(extraFlow);
+    const est = estimateBalance(snaps, flows, t);
+    if (est.status !== "empty") return est.balance;
+    return flows.filter((f) => f.date <= t).reduce((s, f) => s + f.amount, 0);
+  }
+
+  async function accountAllocations(accountId: string): Promise<PotAllocation[]> {
+    const potIds = await db.pots.where("accountId").equals(accountId).primaryKeys();
+    if (potIds.length === 0) return [];
+    return db.potAllocations.where("potId").anyOf(potIds).toArray();
+  }
+
+  async function checkPots(accountId: string) {
+    const [balance, allocations] = await Promise.all([accountBalanceToday(accountId), accountAllocations(accountId)]);
+    assertPots(balance, allocations);
+  }
+
+  async function checkGold() {
+    const bad = findOversell(await db.goldTrades.toArray());
+    if (bad) throw new RepoError("goldOversell", "Elde bulunandan fazla altın satılamaz.", { date: bad.date });
+  }
+
+  /** Çıkış yapılmadan önce: kumbaralardan ne kadar düşülmesi gerektiği. */
+  async function computeShortfall(accountId: string, date: Day, amount: Kurus): Promise<WithdrawalPreview> {
+    const [after, allocations] = await Promise.all([
+      accountBalanceToday(accountId, { date, amount: -amount }),
+      accountAllocations(accountId),
+    ]);
+    // Çıkıştan önceki "etkin" ayrılmamış bakiye; geçmiş tarihli çıkışta kaybolan getiri de hesaba katılır.
+    const effectiveUnallocated = after + amount - allocatedTotal(allocations);
+    return { shortfall: planWithdrawal(amount, effectiveUnallocated).shortfall, potBalances: potBalances(allocations) };
+  }
+
+  /** Çıkışta kumbara düşümlerini doğrular ve eksi ayırmalar olarak yazar. */
+  async function applyPotDraws(accountId: string, date: Day, amount: Kurus, draws: readonly PotDraw[], movementId: string) {
+    const { shortfall, potBalances: balances } = await computeShortfall(accountId, date, amount);
+    if (shortfall > 0 && draws.length === 0) {
+      throw new RepoError("needsPotSelection", "Bu tutar için kumbaralardan düşülecek kısmı seçmen gerekiyor.", {
+        shortfall,
+      });
+    }
+    const error = validateWithdrawalSplit(shortfall, draws, balances);
+    if (error) throw new RepoError("invalidPotSplit", error, { shortfall });
+
+    for (const d of draws) {
+      const pot = await getOrThrow(db.pots, d.potId, "Kumbara");
+      if (pot.accountId !== accountId) throw new RepoError("wrongAccount", "Kumbara bu hesaba ait değil.");
+      await db.potAllocations.add(
+        PotAllocation.parse({ id: uuid(), date, potId: d.potId, amount: -d.amount, movementId }),
+      );
+    }
+  }
+
+  async function upsertGoldPrice(date: Day, pricePerGram: Kurus): Promise<GoldPrice> {
+    const existing = await db.goldPrices.where("date").equals(date).first();
+    const row = GoldPrice.parse({ id: existing?.id ?? uuid(), date, pricePerGram });
+    await db.goldPrices.put(row);
+    return row;
+  }
+
+  const moneyTables = [db.accounts, db.snapshots, db.movements, db.pots, db.potAllocations] as const;
+  const goldTables = [db.goldTrades, db.goldPrices] as const;
+
+  // ───────────────────────── kategoriler ─────────────────────────
+
+  async function addCategory(input: { name: string; icon: string; monthlyBudget?: Kurus | null }): Promise<Category> {
+    return db.transaction("rw", db.categories, async () => {
+      const last = await db.categories.orderBy("order").last();
+      const row = Category.parse({
+        id: uuid(),
+        name: input.name,
+        icon: input.icon,
+        monthlyBudget: input.monthlyBudget ?? null,
+        order: (last?.order ?? -1) + 1,
+        archived: false,
+      });
+      await db.categories.add(row);
+      return row;
+    });
+  }
+
+  async function updateCategory(id: string, patch: Partial<Pick<Category, "name" | "icon" | "monthlyBudget">>) {
+    return db.transaction("rw", db.categories, async () => {
+      const current = await getOrThrow(db.categories, id, "Kategori");
+      if (current.archived) throw new RepoError("categoryArchived", "Silinmiş kategori düzenlenemez.");
+      const row = Category.parse({ ...current, ...patch });
+      await db.categories.put(row);
+      return row;
+    });
+  }
+
+  /** ids: etkin kategorilerin yeni sırası (hepsi, birer kez). */
+  async function reorderCategories(ids: readonly string[]) {
+    return db.transaction("rw", db.categories, async () => {
+      const active = (await db.categories.toArray()).filter((c) => !c.archived);
+      const activeIds = new Set(active.map((c) => c.id));
+      if (ids.length !== activeIds.size || new Set(ids).size !== ids.length || !ids.every((id) => activeIds.has(id))) {
+        throw new RepoError("invalidOrder", "Sıralama bütün kategorileri birer kez içermeli.");
+      }
+      await Promise.all(ids.map((id, order) => db.categories.update(id, { order })));
+    });
+  }
+
+  /** Kategori arşivlenir, harcamaları "Diğer"e taşınır. "Diğer" silinemez. */
+  async function deleteCategory(id: string): Promise<{ movedExpenses: number }> {
+    if (id === OTHER_CATEGORY_ID) throw new RepoError("otherCategoryLocked", "“Diğer” kategorisi silinemez.");
+    return db.transaction("rw", [db.categories, db.expenses], async () => {
+      const current = await getOrThrow(db.categories, id, "Kategori");
+      if (current.archived) return { movedExpenses: 0 };
+      const movedExpenses = await db.expenses.where("categoryId").equals(id).modify({ categoryId: OTHER_CATEGORY_ID });
+      await db.categories.update(id, { archived: true });
+      return { movedExpenses };
+    });
+  }
+
+  // ───────────────────────── harcamalar ─────────────────────────
+
+  async function assertActiveCategory(categoryId: string) {
+    const cat = await getOrThrow(db.categories, categoryId, "Kategori");
+    if (cat.archived) throw new RepoError("categoryArchived", "Silinmiş kategoriye harcama eklenemez.");
+  }
+
+  async function addExpense(input: {
+    date: Day;
+    amount: Kurus;
+    categoryId: string;
+    note?: string;
+    source?: Expense["source"];
+  }): Promise<Expense> {
+    const row = Expense.parse({ id: uuid(), ...input, note: input.note?.trim() || undefined });
+    assertNotFuture(row.date);
+    return db.transaction("rw", [db.categories, db.expenses], async () => {
+      await assertActiveCategory(row.categoryId);
+      await db.expenses.add(row);
+      return row;
+    });
+  }
+
+  async function updateExpense(id: string, patch: Partial<Pick<Expense, "date" | "amount" | "categoryId" | "note">>) {
+    return db.transaction("rw", [db.categories, db.expenses], async () => {
+      const current = await getOrThrow(db.expenses, id, "Harcama");
+      const row = Expense.parse({ ...current, ...patch });
+      assertNotFuture(row.date);
+      if (row.categoryId !== current.categoryId) await assertActiveCategory(row.categoryId);
+      await db.expenses.put(row);
+      return row;
+    });
+  }
+
+  async function deleteExpense(id: string) {
+    await db.expenses.delete(id);
+  }
+
+  // ───────────────────────── bakiye ve fiyat girişleri ─────────────────────────
+
+  /** Bakiye girişi. Aynı gün için ikinci giriş öncekinin yerine geçer. */
+  async function setBalance(input: { accountId?: string; date: Day; balance: Kurus }): Promise<BalanceSnapshot> {
+    const accountId = input.accountId ?? PROFIT_ACCOUNT_ID;
+    assertNotFuture(input.date);
+    return db.transaction("rw", moneyTables, async () => {
+      await profitAccount(accountId);
+      const existing = await db.snapshots.where("[accountId+date]").equals([accountId, input.date]).first();
+      const row = BalanceSnapshot.parse({ id: existing?.id ?? uuid(), accountId, date: input.date, balance: input.balance });
+      await db.snapshots.put(row);
+      await checkPots(accountId);
+      return row;
+    });
+  }
+
+  async function deleteSnapshot(id: string) {
+    return db.transaction("rw", moneyTables, async () => {
+      const snap = await getOrThrow(db.snapshots, id, "Bakiye girişi");
+      await db.snapshots.delete(id);
+      await checkPots(snap.accountId);
+    });
+  }
+
+  /** Gram altın fiyatı. Aynı gün için ikinci giriş öncekinin yerine geçer. */
+  async function setGoldPrice(input: { date: Day; pricePerGram: Kurus }): Promise<GoldPrice> {
+    assertNotFuture(input.date);
+    return db.transaction("rw", db.goldPrices, () => upsertGoldPrice(input.date, input.pricePerGram));
+  }
+
+  async function deleteGoldPrice(id: string) {
+    await db.goldPrices.delete(id);
+  }
+
+  // ───────────────────────── para hareketleri ─────────────────────────
+
+  /** Yatırma. Kumbara seçilirse aynı transaction'da tutar kumbaraya ayrılır. */
+  async function deposit(input: { accountId?: string; date: Day; amount: Kurus; potId?: string | null }) {
+    const accountId = input.accountId ?? PROFIT_ACCOUNT_ID;
+    const movement = Movement.parse({
+      type: "deposit",
+      id: uuid(),
+      date: input.date,
+      accountId,
+      amount: input.amount,
+      potId: input.potId ?? null,
+    });
+    assertNotFuture(movement.date);
+
+    return db.transaction("rw", moneyTables, async () => {
+      await profitAccount(accountId);
+      await db.movements.add(movement);
+      if (input.potId) {
+        const pot = await getOrThrow(db.pots, input.potId, "Kumbara");
+        if (pot.archived) throw new RepoError("potArchived", "Arşivlenmiş kumbaraya para ayrılamaz.");
+        if (pot.accountId !== accountId) throw new RepoError("wrongAccount", "Kumbara bu hesaba ait değil.");
+        await db.potAllocations.add(
+          PotAllocation.parse({ id: uuid(), date: movement.date, potId: pot.id, amount: movement.amount, movementId: movement.id }),
+        );
+      }
+      await checkPots(accountId);
+      return movement;
+    });
+  }
+
+  /** Çekmeden önce arayüz bunu çağırır: kumbaralardan düşülecek tutar var mı? */
+  async function previewWithdrawal(input: { accountId?: string; date: Day; amount: Kurus }): Promise<WithdrawalPreview> {
+    const accountId = input.accountId ?? PROFIT_ACCOUNT_ID;
+    return db.transaction("r", moneyTables, () => computeShortfall(accountId, input.date, input.amount));
+  }
+
+  /**
+   * Çekme. Tutar ayrılmamış bakiyeye sığıyorsa kumbaralara dokunulmaz; sığmıyorsa
+   * `potDraws` ile eksik kısmın hangi kumbaralardan düşüleceği verilmelidir,
+   * yoksa `needsPotSelection` hatası (details.shortfall) fırlar.
+   */
+  async function withdraw(input: { accountId?: string; date: Day; amount: Kurus; potDraws?: readonly PotDraw[] }) {
+    const accountId = input.accountId ?? PROFIT_ACCOUNT_ID;
+    const draws = input.potDraws ?? [];
+    const movement = Movement.parse({
+      type: "withdraw",
+      id: uuid(),
+      date: input.date,
+      accountId,
+      amount: input.amount,
+      potId: draws.length === 1 ? draws[0]!.potId : null,
+    });
+    assertNotFuture(movement.date);
+
+    return db.transaction("rw", moneyTables, async () => {
+      await profitAccount(accountId);
+      await applyPotDraws(accountId, movement.date, movement.amount, draws, movement.id);
+      await db.movements.add(movement);
+      await checkPots(accountId);
+      return movement;
+    });
+  }
+
+  /**
+   * Kâr payı hesabından altına aktarım: tek transaction'da bir `transfer` hareketi
+   * (hesap için −tutar) ve ona bağlı bir altın alımı (+gram). Tutar = gram × fiyat.
+   * Aktarım fiyatı o günün gram fiyatı olarak da kaydedilir; böylece net varlık
+   * aktarım anında değişmez.
+   */
+  async function transferToGold(input: { date: Day; grams: number; pricePerGram: Kurus; potDraws?: readonly PotDraw[] }) {
+    const amount = transferAmount(input.grams, input.pricePerGram);
+    const movement = Movement.parse({
+      type: "transfer",
+      id: uuid(),
+      date: input.date,
+      fromAccountId: PROFIT_ACCOUNT_ID,
+      toAccountId: GOLD_ACCOUNT_ID,
+      amount,
+      goldGrams: input.grams,
+      pricePerGram: input.pricePerGram,
+    });
+    const trade = GoldTrade.parse({
+      id: uuid(),
+      date: input.date,
+      grams: input.grams,
+      pricePerGram: input.pricePerGram,
+      movementId: movement.id,
+    });
+    assertNotFuture(movement.date);
+
+    return db.transaction("rw", [...moneyTables, ...goldTables], async () => {
+      await applyPotDraws(PROFIT_ACCOUNT_ID, movement.date, amount, input.potDraws ?? [], movement.id);
+      await db.movements.add(movement);
+      await db.goldTrades.add(trade);
+      await upsertGoldPrice(movement.date, input.pricePerGram);
+      await checkPots(PROFIT_ACCOUNT_ID);
+      return { movement, trade };
+    });
+  }
+
+  /** Ters yön: altın satılıp tutar kâr payı hesabına yatırılır. */
+  async function transferFromGold(input: { date: Day; grams: number; pricePerGram: Kurus }) {
+    const amount = transferAmount(input.grams, input.pricePerGram);
+    const movement = Movement.parse({
+      type: "transfer",
+      id: uuid(),
+      date: input.date,
+      fromAccountId: GOLD_ACCOUNT_ID,
+      toAccountId: PROFIT_ACCOUNT_ID,
+      amount,
+      goldGrams: input.grams,
+      pricePerGram: input.pricePerGram,
+    });
+    const trade = GoldTrade.parse({
+      id: uuid(),
+      date: input.date,
+      grams: -input.grams,
+      pricePerGram: input.pricePerGram,
+      movementId: movement.id,
+    });
+    assertNotFuture(movement.date);
+
+    return db.transaction("rw", [...moneyTables, ...goldTables], async () => {
+      await db.movements.add(movement);
+      await db.goldTrades.add(trade);
+      await upsertGoldPrice(movement.date, input.pricePerGram);
+      await checkGold();
+      return { movement, trade };
+    });
+  }
+
+  /** Hareketi ve ona bağlı altın işlemlerini ve kumbara ayırmalarını birlikte siler. */
+  async function deleteMovement(id: string) {
+    return db.transaction("rw", [...moneyTables, ...goldTables], async () => {
+      const m = await getOrThrow(db.movements, id, "Hareket");
+      await db.goldTrades.where("movementId").equals(id).delete();
+      await db.potAllocations.where("movementId").equals(id).delete();
+      await db.movements.delete(id);
+      await checkPots(PROFIT_ACCOUNT_ID);
+      if (m.type === "transfer") await checkGold();
+    });
+  }
+
+  // ───────────────────────── altın (aktarımsız) ─────────────────────────
+
+  /** Aktarıma bağlı olmayan alım/satım (ör. nakitle altın). Satışta gram negatif. */
+  async function addGoldTrade(input: { date: Day; grams: number; pricePerGram: Kurus }): Promise<GoldTrade> {
+    const trade = GoldTrade.parse({ id: uuid(), ...input, movementId: null });
+    assertNotFuture(trade.date);
+    return db.transaction("rw", goldTables, async () => {
+      await db.goldTrades.add(trade);
+      await upsertGoldPrice(trade.date, trade.pricePerGram);
+      await checkGold();
+      return trade;
+    });
+  }
+
+  async function deleteGoldTrade(id: string) {
+    return db.transaction("rw", goldTables, async () => {
+      const t = await getOrThrow(db.goldTrades, id, "Altın işlemi");
+      if (t.movementId) throw new RepoError("linkedRecord", "Aktarıma bağlı altın işlemi, aktarımla birlikte silinir.");
+      await db.goldTrades.delete(id);
+      await checkGold();
+    });
+  }
+
+  // ───────────────────────── kumbaralar ─────────────────────────
+
+  async function addPot(input: Pick<Pot, "name" | "kind" | "target" | "style"> & { accountId?: string }): Promise<Pot> {
+    const accountId = input.accountId ?? PROFIT_ACCOUNT_ID;
+    const row = Pot.parse({ id: uuid(), ...input, accountId, archived: false });
+    return db.transaction("rw", [db.accounts, db.pots], async () => {
+      await profitAccount(accountId);
+      await db.pots.add(row);
+      return row;
+    });
+  }
+
+  async function updatePot(id: string, patch: Partial<Pick<Pot, "name" | "kind" | "target" | "style">>) {
+    return db.transaction("rw", db.pots, async () => {
+      const current = await getOrThrow(db.pots, id, "Kumbara");
+      if (current.archived) throw new RepoError("potArchived", "Arşivlenmiş kumbara düzenlenemez.");
+      const row = Pot.parse({ ...current, ...patch });
+      await db.pots.put(row);
+      return row;
+    });
+  }
+
+  /** Kumbaraya ekleme (+) ya da kumbaradan çıkarma (−). Hesapta para hareketi olmaz. */
+  async function allocate(input: { potId: string; date: Day; amount: Kurus }): Promise<PotAllocation> {
+    const row = PotAllocation.parse({ id: uuid(), ...input, movementId: null });
+    assertNotFuture(row.date);
+    return db.transaction("rw", moneyTables, async () => {
+      const pot = await getOrThrow(db.pots, row.potId, "Kumbara");
+      if (pot.archived) throw new RepoError("potArchived", "Arşivlenmiş kumbaraya para ayrılamaz.");
+      await db.potAllocations.add(row);
+      await checkPots(pot.accountId);
+      return row;
+    });
+  }
+
+  /** Kumbara arşivlenir; içindeki tutar ayrılmamış bakiyeye geri döner. */
+  async function archivePot(id: string) {
+    return db.transaction("rw", moneyTables, async () => {
+      const pot = await getOrThrow(db.pots, id, "Kumbara");
+      if (pot.archived) return;
+      const allocations = await db.potAllocations.where("potId").equals(id).toArray();
+      const balance = allocations.reduce((s, a) => s + a.amount, 0);
+      if (balance !== 0) {
+        await db.potAllocations.add(
+          PotAllocation.parse({ id: uuid(), date: today(), potId: id, amount: -balance, movementId: null }),
+        );
+      }
+      await db.pots.update(id, { archived: true });
+      await checkPots(pot.accountId);
+    });
+  }
+
+  return {
+    addCategory,
+    updateCategory,
+    reorderCategories,
+    deleteCategory,
+    addExpense,
+    updateExpense,
+    deleteExpense,
+    setBalance,
+    deleteSnapshot,
+    setGoldPrice,
+    deleteGoldPrice,
+    deposit,
+    previewWithdrawal,
+    withdraw,
+    transferToGold,
+    transferFromGold,
+    deleteMovement,
+    addGoldTrade,
+    deleteGoldTrade,
+    addPot,
+    updatePot,
+    allocate,
+    archivePot,
+  };
+}
+
+export type Repo = ReturnType<typeof createRepo>;

@@ -1,0 +1,50 @@
+import Dexie, { type EntityTable } from "dexie";
+import type {
+  Account,
+  BalanceSnapshot,
+  Category,
+  Expense,
+  GoldPrice,
+  GoldTrade,
+  Movement,
+  Pot,
+  PotAllocation,
+} from "../domain/schemas";
+import { seed } from "./seed";
+
+export const DB_NAME = "finans";
+
+export class FinansDB extends Dexie {
+  categories!: EntityTable<Category, "id">;
+  expenses!: EntityTable<Expense, "id">;
+  accounts!: EntityTable<Account, "id">;
+  snapshots!: EntityTable<BalanceSnapshot, "id">;
+  movements!: EntityTable<Movement, "id">;
+  goldTrades!: EntityTable<GoldTrade, "id">;
+  goldPrices!: EntityTable<GoldPrice, "id">;
+  pots!: EntityTable<Pot, "id">;
+  potAllocations!: EntityTable<PotAllocation, "id">;
+
+  constructor(name: string = DB_NAME) {
+    super(name);
+
+    // Sürüm migrasyonları buraya eklenir: yeni sürüm, eskisini silmeden altına yazılır.
+    this.version(1).stores({
+      categories: "id, order",
+      expenses: "id, date, categoryId, [categoryId+date]",
+      accounts: "id",
+      snapshots: "id, [accountId+date]",
+      movements: "id, date, type",
+      goldTrades: "id, date, movementId",
+      goldPrices: "id, date",
+      pots: "id, accountId",
+      potAllocations: "id, potId, date, movementId",
+    });
+
+    // Yalnızca veritabanı ilk kez oluşturulduğunda çalışır.
+    this.on("populate", (tx) => seed(tx));
+  }
+}
+
+/** Uygulamanın tek veritabanı örneği. Testler kendi örneklerini oluşturur. */
+export const db = new FinansDB();

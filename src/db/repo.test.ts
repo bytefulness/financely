@@ -1,0 +1,318 @@
+import "fake-indexeddb/auto";
+import { ZodError } from "zod";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { goldPosition, goldValue, latestPrice } from "../domain/gold";
+import { netWorth } from "../domain/portfolio";
+import { PotInvariantError, potBalance } from "../domain/pots";
+import { accountFlows, estimateBalance } from "../domain/returns";
+import { FinansDB } from "./db";
+import { RepoError, createRepo, type Repo } from "./repo";
+import { GOLD_ACCOUNT_ID, OTHER_CATEGORY_ID, PROFIT_ACCOUNT_ID } from "./seed";
+
+const TODAY = "2026-12-17";
+const TL = (n: number) => Math.round(n * 100);
+
+let db: FinansDB;
+let repo: Repo;
+
+beforeEach(async () => {
+  db = new FinansDB(`test-${crypto.randomUUID()}`);
+  await db.open();
+  repo = createRepo(db, { today: () => TODAY });
+});
+
+afterEach(async () => {
+  await db.delete();
+});
+
+/** Tablo satır sayıları: "hiçbir şey yazılmadı" kontrolü için. */
+async function counts() {
+  const [movements, goldTrades, goldPrices, potAllocations, snapshots, expenses] = await Promise.all([
+    db.movements.count(),
+    db.goldTrades.count(),
+    db.goldPrices.count(),
+    db.potAllocations.count(),
+    db.snapshots.count(),
+    db.expenses.count(),
+  ]);
+  return { movements, goldTrades, goldPrices, potAllocations, snapshots, expenses };
+}
+
+async function profitBalance() {
+  const [snaps, movements] = await Promise.all([db.snapshots.toArray(), db.movements.toArray()]);
+  const est = estimateBalance(snaps, accountFlows(movements, PROFIT_ACCOUNT_ID), TODAY);
+  if (est.status === "empty") throw new Error("bakiye yok");
+  return est.balance;
+}
+
+async function currentNetWorth() {
+  const [trades, prices] = await Promise.all([db.goldTrades.toArray(), db.goldPrices.toArray()]);
+  const price = latestPrice(prices, TODAY)!.pricePerGram;
+  return netWorth(await profitBalance(), goldValue(goldPosition(trades).grams, price)).total;
+}
+
+async function rejects<T>(p: Promise<T>, code: string) {
+  await expect(p).rejects.toSatisfy((e: unknown) => e instanceof RepoError && e.code === code);
+}
+
+describe("seed", () => {
+  it("ilk açılışta 8 varsayılan kategori ve iki hesap", async () => {
+    const cats = await db.categories.orderBy("order").toArray();
+    expect(cats.map((c) => c.name)).toEqual([
+      "Market",
+      "Yeme-içme",
+      "Araç & ulaşım",
+      "Faturalar",
+      "Alışveriş",
+      "Abonelikler",
+      "Eğlence",
+      "Diğer",
+    ]);
+    expect(cats.at(-1)!.id).toBe(OTHER_CATEGORY_ID);
+    expect(cats.every((c) => c.monthlyBudget === null && !c.archived)).toBe(true);
+    expect((await db.accounts.toArray()).map((a) => a.kind).sort()).toEqual(["gold", "profitShare"]);
+  });
+
+  it("yeniden açılışta tekrar eklemez", async () => {
+    await repo.addCategory({ name: "Sağlık", icon: "tag" });
+    db.close();
+    const again = new FinansDB(db.name);
+    await again.open();
+    expect(await again.categories.count()).toBe(9);
+    expect(await again.accounts.count()).toBe(2);
+    again.close();
+  });
+});
+
+describe("kategoriler", () => {
+  it("yeni kategori sona eklenir", async () => {
+    const c = await repo.addCategory({ name: "Sağlık", icon: "tag", monthlyBudget: TL(1_000) });
+    expect(c.order).toBe(8);
+  });
+
+  it("sıralama bütün etkin kategorileri birer kez içermeli", async () => {
+    const ids = (await db.categories.orderBy("order").primaryKeys()) as string[];
+    await repo.reorderCategories([...ids].reverse());
+    expect((await db.categories.orderBy("order").first())!.id).toBe(OTHER_CATEGORY_ID);
+    await rejects(repo.reorderCategories(ids.slice(1)), "invalidOrder");
+    await rejects(repo.reorderCategories([ids[0]!, ...ids.slice(0, -1)]), "invalidOrder");
+  });
+
+  it("silinen kategorinin harcamaları “Diğer”e geçer, eski ay raporları aynı toplamı verir", async () => {
+    const market = (await db.categories.orderBy("order").first())!;
+    await repo.addExpense({ date: "2026-11-03", amount: TL(842), categoryId: market.id });
+    await repo.addExpense({ date: "2026-11-20", amount: TL(1_200), categoryId: market.id });
+    await repo.addExpense({ date: "2026-12-02", amount: TL(310), categoryId: market.id });
+    const monthTotal = async (m: string) =>
+      (await db.expenses.where("date").between(`${m}-01`, `${m}-31`, true, true).toArray()).reduce((s, e) => s + e.amount, 0);
+    const before = [await monthTotal("2026-11"), await monthTotal("2026-12")];
+
+    expect(await repo.deleteCategory(market.id)).toEqual({ movedExpenses: 3 });
+
+    expect([await monthTotal("2026-11"), await monthTotal("2026-12")]).toEqual(before);
+    expect(await db.expenses.where("categoryId").equals(OTHER_CATEGORY_ID).count()).toBe(3);
+    expect((await db.categories.get(market.id))!.archived).toBe(true);
+    await rejects(repo.addExpense({ date: TODAY, amount: 100, categoryId: market.id }), "categoryArchived");
+  });
+
+  it("“Diğer” silinemez", async () => {
+    await rejects(repo.deleteCategory(OTHER_CATEGORY_ID), "otherCategoryLocked");
+  });
+});
+
+describe("harcamalar", () => {
+  it("tutar kuruş tamsayı olarak saklanır; ondalıklı ya da sıfır tutar reddedilir", async () => {
+    const e = await repo.addExpense({ date: TODAY, amount: TL(842.5), categoryId: OTHER_CATEGORY_ID });
+    expect((await db.expenses.get(e.id))!.amount).toBe(84_250);
+    await expect(repo.addExpense({ date: TODAY, amount: 842.5, categoryId: OTHER_CATEGORY_ID })).rejects.toBeInstanceOf(ZodError);
+    await expect(repo.addExpense({ date: TODAY, amount: 0, categoryId: OTHER_CATEGORY_ID })).rejects.toBeInstanceOf(ZodError);
+  });
+
+  it("gelecek tarih ve olmayan kategori reddedilir", async () => {
+    await rejects(repo.addExpense({ date: "2026-12-18", amount: 100, categoryId: OTHER_CATEGORY_ID }), "futureDate");
+    await rejects(repo.addExpense({ date: TODAY, amount: 100, categoryId: crypto.randomUUID() }), "notFound");
+  });
+
+  it("boş not saklanmaz, kaynak varsayılan manual", async () => {
+    const e = await repo.addExpense({ date: TODAY, amount: 100, categoryId: OTHER_CATEGORY_ID, note: "   " });
+    const stored = (await db.expenses.get(e.id))!;
+    expect(stored.note).toBeUndefined();
+    expect(stored.source).toBe("manual");
+  });
+
+  it("güncelleme ve silme", async () => {
+    const e = await repo.addExpense({ date: TODAY, amount: 100, categoryId: OTHER_CATEGORY_ID });
+    await repo.updateExpense(e.id, { amount: 250 });
+    expect((await db.expenses.get(e.id))!.amount).toBe(250);
+    await repo.deleteExpense(e.id);
+    expect(await db.expenses.count()).toBe(0);
+  });
+});
+
+describe("bakiye ve fiyat girişleri", () => {
+  it("aynı gün için ikinci giriş öncekinin yerine geçer", async () => {
+    await repo.setBalance({ date: "2026-12-01", balance: TL(226_000) });
+    await repo.setBalance({ date: "2026-12-01", balance: TL(226_150) });
+    const snaps = await db.snapshots.toArray();
+    expect(snaps).toHaveLength(1);
+    expect(snaps[0]!.balance).toBe(TL(226_150));
+
+    await repo.setGoldPrice({ date: TODAY, pricePerGram: TL(3_400) });
+    await repo.setGoldPrice({ date: TODAY, pricePerGram: TL(3_450) });
+    expect((await db.goldPrices.toArray()).map((p) => p.pricePerGram)).toEqual([TL(3_450)]);
+  });
+
+  it("altın hesabına bakiye girilemez", async () => {
+    await rejects(repo.setBalance({ accountId: GOLD_ACCOUNT_ID, date: TODAY, balance: 1 }), "wrongAccount");
+  });
+});
+
+describe("kâr payı → altın aktarımı", () => {
+  beforeEach(async () => {
+    await repo.setBalance({ date: "2026-12-01", balance: TL(226_150) });
+    await repo.addGoldTrade({ date: "2026-11-01", grams: 10, pricePerGram: TL(3_000) });
+    await repo.setGoldPrice({ date: "2026-12-10", pricePerGram: TL(3_400) });
+  });
+
+  it("net varlığı aktarım anında değiştirmez ve tek transaction'da iki kayıt üretir", async () => {
+    const worthBefore = await currentNetWorth();
+    const before = await counts();
+
+    const { movement, trade } = await repo.transferToGold({ date: TODAY, grams: 2.5, pricePerGram: TL(3_400) });
+
+    const after = await counts();
+    expect(after.movements - before.movements).toBe(1);
+    expect(after.goldTrades - before.goldTrades).toBe(1);
+    expect(movement).toMatchObject({ type: "transfer", fromAccountId: PROFIT_ACCOUNT_ID, toAccountId: GOLD_ACCOUNT_ID, amount: TL(8_500) });
+    expect(trade).toMatchObject({ grams: 2.5, movementId: movement.id });
+    expect(await currentNetWorth()).toBe(worthBefore);
+    expect(await profitBalance()).toBe(TL(226_150 - 8_500));
+  });
+
+  it("aktarım fiyatı o günün gram fiyatı olarak kaydedilir", async () => {
+    await repo.transferToGold({ date: TODAY, grams: 1, pricePerGram: TL(3_500) });
+    expect(latestPrice(await db.goldPrices.toArray(), TODAY)!.pricePerGram).toBe(TL(3_500));
+  });
+
+  it("ters yön: altın satılıp hesaba yatırılır, net varlık değişmez", async () => {
+    const worthBefore = await currentNetWorth();
+    await repo.transferFromGold({ date: TODAY, grams: 4, pricePerGram: TL(3_400) });
+    expect(await currentNetWorth()).toBe(worthBefore);
+    expect(goldPosition(await db.goldTrades.toArray()).grams).toBe(6);
+  });
+
+  it("eldekinden fazla altın satılamaz; hiçbir şey yazılmaz", async () => {
+    const before = await counts();
+    await rejects(repo.transferFromGold({ date: TODAY, grams: 11, pricePerGram: TL(3_400) }), "goldOversell");
+    expect(await counts()).toEqual(before);
+  });
+
+  it("aktarım silinince bağlı altın alımı da silinir; sonraki satışı açıkta bırakacaksa reddedilir", async () => {
+    const { movement } = await repo.transferToGold({ date: "2026-12-12", grams: 5, pricePerGram: TL(3_400) });
+    await repo.transferFromGold({ date: TODAY, grams: 12, pricePerGram: TL(3_400) });
+    await rejects(repo.deleteMovement(movement.id), "goldOversell");
+    expect(await db.movements.get(movement.id)).toBeDefined();
+
+    const t = (await db.goldTrades.where("movementId").equals(movement.id).first())!;
+    await rejects(repo.deleteGoldTrade(t.id), "linkedRecord");
+  });
+});
+
+describe("kumbaralar", () => {
+  let tatil: string;
+  let araba: string;
+
+  beforeEach(async () => {
+    await repo.setBalance({ date: "2026-12-10", balance: TL(50_000) });
+    tatil = (await repo.addPot({ name: "Tatil", kind: "saving", target: TL(40_000), style: "violet" })).id;
+    araba = (await repo.addPot({ name: "Araba", kind: "purchase", target: TL(300_000), style: "dark" })).id;
+    await repo.allocate({ potId: tatil, date: "2026-12-11", amount: TL(12_000) });
+    await repo.allocate({ potId: araba, date: "2026-12-11", amount: TL(25_000) });
+    // ayrılmamış: 13.000
+  });
+
+  const pots = async () => {
+    const all = await db.potAllocations.toArray();
+    return { tatil: potBalance(all, tatil), araba: potBalance(all, araba) };
+  };
+
+  it("kumbaraları bakiyenin üstüne çıkaracak ayırma reddedilir; hiçbir şey yazılmaz", async () => {
+    const before = await counts();
+    await expect(repo.allocate({ potId: tatil, date: TODAY, amount: TL(13_000.01) })).rejects.toBeInstanceOf(PotInvariantError);
+    expect(await counts()).toEqual(before);
+    await repo.allocate({ potId: tatil, date: TODAY, amount: TL(13_000) });
+  });
+
+  it("kumbarayı eksiye düşüren çıkarma reddedilir", async () => {
+    await expect(repo.allocate({ potId: tatil, date: TODAY, amount: TL(-12_001) })).rejects.toBeInstanceOf(PotInvariantError);
+  });
+
+  it("bakiyeyi kumbaraların altına indiren bakiye girişi reddedilir", async () => {
+    await expect(repo.setBalance({ date: TODAY, balance: TL(36_999) })).rejects.toBeInstanceOf(PotInvariantError);
+    expect(await db.snapshots.count()).toBe(1);
+  });
+
+  it("kumbaralı yatırma aynı transaction'da kumbaraya ayırır", async () => {
+    const m = await repo.deposit({ date: TODAY, amount: TL(5_000), potId: tatil });
+    const alloc = (await db.potAllocations.where("movementId").equals(m.id).toArray())[0]!;
+    expect(alloc).toMatchObject({ potId: tatil, amount: TL(5_000) });
+    expect((await pots()).tatil).toBe(TL(17_000));
+  });
+
+  it("ayrılmamış bakiyeye sığan çekim kumbaralara dokunmaz", async () => {
+    await repo.withdraw({ date: TODAY, amount: TL(13_000) });
+    expect(await pots()).toEqual({ tatil: TL(12_000), araba: TL(25_000) });
+  });
+
+  it("sığmayan çekimde eksik kalan kısım sorulur, seçilen kumbaralardan düşülür", async () => {
+    expect((await repo.previewWithdrawal({ date: TODAY, amount: TL(20_000) })).shortfall).toBe(TL(7_000));
+
+    const before = await counts();
+    await expect(repo.withdraw({ date: TODAY, amount: TL(20_000) })).rejects.toSatisfy(
+      (e: unknown) => e instanceof RepoError && e.code === "needsPotSelection" && e.details?.shortfall === TL(7_000),
+    );
+    await rejects(
+      repo.withdraw({ date: TODAY, amount: TL(20_000), potDraws: [{ potId: tatil, amount: TL(6_000) }] }),
+      "invalidPotSplit",
+    );
+    expect(await counts()).toEqual(before);
+
+    const m = await repo.withdraw({
+      date: TODAY,
+      amount: TL(20_000),
+      potDraws: [
+        { potId: tatil, amount: TL(2_000) },
+        { potId: araba, amount: TL(5_000) },
+      ],
+    });
+    expect(await pots()).toEqual({ tatil: TL(10_000), araba: TL(20_000) });
+    expect(await db.potAllocations.where("movementId").equals(m.id).count()).toBe(2);
+    expect(await profitBalance()).toBe(TL(30_000));
+  });
+
+  it("çıkışlı aktarım da kumbara kuralına uyar", async () => {
+    await repo.setGoldPrice({ date: TODAY, pricePerGram: TL(3_400) });
+    await rejects(repo.transferToGold({ date: TODAY, grams: 5, pricePerGram: TL(3_400) }), "needsPotSelection");
+    await repo.transferToGold({ date: TODAY, grams: 5, pricePerGram: TL(3_400), potDraws: [{ potId: tatil, amount: TL(4_000) }] });
+    expect((await pots()).tatil).toBe(TL(8_000));
+  });
+
+  it("yatırma silinince bağlı ayırma da silinir; kuralı bozacaksa silme reddedilir", async () => {
+    const m = await repo.deposit({ date: TODAY, amount: TL(5_000), potId: tatil });
+    await repo.deleteMovement(m.id);
+    expect((await pots()).tatil).toBe(TL(12_000));
+
+    const big = await repo.deposit({ date: TODAY, amount: TL(10_000) });
+    await repo.allocate({ potId: araba, date: TODAY, amount: TL(20_000) }); // ayrılmamış: 3.000
+    await expect(repo.deleteMovement(big.id)).rejects.toBeInstanceOf(PotInvariantError);
+    expect(await db.movements.get(big.id)).toBeDefined();
+  });
+
+  it("arşivlenen kumbaranın tutarı ayrılmamış bakiyeye döner", async () => {
+    await repo.archivePot(tatil);
+    expect((await pots()).tatil).toBe(0);
+    expect((await db.pots.get(tatil))!.archived).toBe(true);
+    await rejects(repo.allocate({ potId: tatil, date: TODAY, amount: 100 }), "potArchived");
+    await rejects(repo.deposit({ date: TODAY, amount: 100, potId: tatil }), "potArchived");
+  });
+});
