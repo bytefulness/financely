@@ -16,7 +16,7 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
 | 3 Veri katmanı (Dexie, repo, seed) | ✓ |
 | 4 Harcama akışı | ✓ |
 | 5 Varlık akışı | tamam |
-| 6 Kumbaralar | — |
+| 6 Kumbaralar | tamam |
 | 7 Ana ekran, ay sonu raporu, Claude özeti | — |
 | 8 PWA, JSON yedek | — |
 
@@ -37,10 +37,12 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
 2. Aylık kâr payı penceresi (önceki ayın son günü, bu ayın son günü]. İlk giriş ay içindeyse `partial`.
 3. Aktarım fiyatı o günün gram fiyatı olarak da kaydedilir (net varlık aktarımda değişmez).
 4. Gelecek tarihli kayıt reddedilir. Hiç bakiye girişi yoksa hesap 0'dan başlamış sayılır.
-5. Kumbara arşivlenince tutarı ayrılmamışa döner. Kumbara "son 3 ay" cari ayı da kapsar.
+5. Kumbara arşivlenince tutarı ayrılmamışa döner. Kartlar `createdAt` sırasıyla dizilir (eski kayıtlarda ad). Kumbara "son 3 ay" cari ayı da kapsar.
 6. Bakiye girişi kumbaraların altına inerse reddedilmez: `previewBalance` açığı verir,
    `setBalance({..., potDraws})` kumbaralardan düşer (çekimdeki akışın aynısı, düşüm bugüne yazılır).
-   Çekimde `fromPotId` verilirse tutarın tamamı o kumbaradan düşer. Sabit kimlikler: `PROFIT_ACCOUNT_ID`, `GOLD_ACCOUNT_ID`, `OTHER_CATEGORY_ID`.
+   Çekimde `fromPotId` verilirse tutarın tamamı o kumbaradan düşer.
+7. Gün sonu kuralının arayüzdeki karşılığı: seçilen günde ya da sonrasında bakiye girişi varsa hareket
+   sheet'i "güncel bakiye değişmez, yalnızca getiri hesabı düzelir" notunu gösterir. Sabit kimlikler: `PROFIT_ACCOUNT_ID`, `GOLD_ACCOUNT_ID`, `OTHER_CATEGORY_ID`.
 
 ## Tasarımdan çıkarılanlar (kalan ekranlar)
 
@@ -89,7 +91,6 @@ Varlık değişimi = ay sonu − ay başı net varlık.
 
 ## Kalan işler
 
-- 6: Varlıklar'da hesap kartıyla altın satırı arasına kumbara rayı (`features/pots/`), yeni kumbara sheet'i (ad, tür, hedef, stil), kumbara detay sheet'i (ekle/çıkar, düzenle, arşivle), tahmini bitiş.
 - 7: ana ekran, ay sonu raporu, `domain/summary.ts` (Claude özeti: ay, toplam, fark, kategori toplamları,
   aylık kâr payı, gerçekleşen yıllık, altın gram ve değer, kumbara ilerlemeleri; isim/not/tarih yok) + testler,
   ilk açılış boş durumu.

@@ -5,6 +5,7 @@ import { formatGrams, formatTL, parseTL } from "../../domain/money";
 import type { PotDraw } from "../../domain/pots";
 import { GoldIcon } from "../../ui/icons";
 import { DateChip } from "../../ui/DateChip";
+import { shortDate } from "../../domain/format";
 import { useMoney } from "../../ui/privacy";
 import { ChoiceChip, ErrorText, IconTile, PrimaryButton, Segmented, cx } from "../../ui/primitives";
 import { Sheet } from "../../ui/Sheet";
@@ -33,7 +34,7 @@ export function useAssetSheets(): Api {
   return api;
 }
 
-function errorText(e: unknown): string {
+export function errorText(e: unknown): string {
   if (e instanceof RepoError) return e.message;
   if (e instanceof ZodError) return "Girdiğin bilgileri kontrol et.";
   if (e instanceof Error && e.name === "PotInvariantError") return e.message;
@@ -100,6 +101,10 @@ function MovementForm({ initial, initialPotId, onDone }: { initial: MovementType
   useEffect(() => {
     if (latestPrice && !priceText) setPriceText(formatTL(latestPrice).slice(1));
   }, [latestPrice, priceText]);
+
+  // Seçilen günde ya da sonrasında bakiye girişi varsa hareket güncel bakiyeyi değiştirmez (gün sonu kuralı).
+  const last = view?.account.lastSnapshot;
+  const coveredBy = last && last.date >= date ? last.date : null;
 
   const grams = parseGrams(gramsText);
   const price = parseTL(priceText);
@@ -255,6 +260,12 @@ function MovementForm({ initial, initialPotId, onDone }: { initial: MovementType
       <div className="flex gap-2">
         <DateChip value={date} onChange={setDate} />
       </div>
+      {coveredBy && (
+        <p className="text-label leading-snug font-medium text-muted">
+          {coveredBy === today ? "Bugün" : shortDate(coveredBy, today)} girdiğin bakiye bu hareketi içeriyor sayılır: güncel bakiye
+          değişmez, yalnızca getiri hesabı düzelir.
+        </p>
+      )}
       <ErrorText>{error}</ErrorText>
       <PrimaryButton onClick={save} disabled={busy}>
         {SAVE_LABEL[type]}

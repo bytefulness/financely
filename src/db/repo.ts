@@ -508,7 +508,7 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
 
   async function addPot(input: Pick<Pot, "name" | "kind" | "target" | "style"> & { accountId?: string }): Promise<Pot> {
     const accountId = input.accountId ?? PROFIT_ACCOUNT_ID;
-    const row = Pot.parse({ id: uuid(), ...input, accountId, archived: false });
+    const row = Pot.parse({ id: uuid(), ...input, accountId, archived: false, createdAt: Date.now() });
     return db.transaction("rw", [db.accounts, db.pots], async () => {
       await profitAccount(accountId);
       await db.pots.add(row);

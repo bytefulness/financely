@@ -119,6 +119,8 @@ export const Pot = z.object({
   style: z.enum(["dark", "violet", "indigo"]),
   accountId: Id,
   archived: z.boolean(),
+  /** Oluşturulma anı (ms); kartlar bu sırayla dizilir. */
+  createdAt: z.number().int().nonnegative().optional(),
 });
 export type Pot = z.infer<typeof Pot>;
 

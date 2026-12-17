@@ -92,7 +92,7 @@ export function AccountPage() {
             [
               ["Yatırılan", month ? money.tl(month.deposited) : "—"],
               ["Çekilen", month ? money.tl(-month.withdrawn) : "—"],
-              ["Kâr payı", month ? money.delta(month.profit) : "—"],
+              ["Kâr payı", month && account.annualRate !== null ? money.delta(month.profit) : "—"],
             ] as const
           ).map(([k, v]) => (
             <div key={k} className="flex flex-col gap-0.5 rounded-[16px] border border-white/15 bg-white/10 px-3 py-2.5">

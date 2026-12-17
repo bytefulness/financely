@@ -6,6 +6,7 @@ import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon, GoldIcon, PencilIcon, Tra
 import { useMoney } from "../../ui/privacy";
 import { Card, IconTile } from "../../ui/primitives";
 import { useToday } from "../../ui/useToday";
+import { PotsSection } from "../pots/PotsSection";
 import { useAssetSheets } from "./AssetSheets";
 import { Sparkline, useAssets } from "./parts";
 
@@ -51,7 +52,7 @@ export function AssetsPage() {
               {money.tl(account.balance)}
             </span>
             <span className="text-label opacity-90">
-              {account.month
+              {account.month && account.annualRate !== null
                 ? `bu ay ≈ ${money.delta(account.month.profit)} kâr payı`
                 : account.hasSnapshot
                   ? "Oran için ikinci bakiye girişi gerekir"
@@ -79,6 +80,7 @@ export function AssetsPage() {
         </div>
       </section>
 
+      <PotsSection view={view} />
 
       <Card className="flex items-center gap-3.5 px-4 py-3.5">
         <IconTile size={44}>

@@ -19,8 +19,12 @@ export function Sheet({
   titleId?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  // Programla kapatınca gelen `close` olayı onClose'u tetiklemesin; yoksa bir sheet'ten
+  // diğerine geçerken (ör. detay → onay) yeni açılanın durumu silinir.
+  const openRef = useRef(open);
 
   useEffect(() => {
+    openRef.current = open;
     const dialog = ref.current;
     if (!dialog) return;
     if (open && !dialog.open) dialog.showModal();
@@ -33,7 +37,9 @@ export function Sheet({
       ref={ref}
       aria-labelledby={titleId}
       aria-label={titleId ? undefined : typeof title === "string" ? title : undefined}
-      onClose={onClose}
+      onClose={() => {
+        if (openRef.current) onClose();
+      }}
       onCancel={(e) => {
         e.preventDefault();
         onClose();

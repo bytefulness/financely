@@ -73,6 +73,40 @@
     linear-gradient(160deg, #141650, #2c2496);
 }
 
+/* Kumbara kartları */
+@utility pot-dark {
+  color: #fff;
+  background:
+    radial-gradient(85% 85% at 60% 125%, rgba(240, 170, 255, 1), rgba(170, 100, 255, 0.75) 35%, rgba(60, 20, 140, 0) 72%),
+    radial-gradient(55% 65% at 108% -5%, rgba(120, 150, 255, 0.55), transparent 70%),
+    linear-gradient(160deg, #0e0826, #1a0f45 55%, #2a1670);
+  box-shadow:
+    0 16px 30px rgba(26, 15, 69, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+@utility pot-violet {
+  color: #fff;
+  background:
+    radial-gradient(60% 55% at 20% 0%, rgba(205, 160, 255, 0.95), transparent 70%),
+    radial-gradient(70% 70% at 105% 100%, rgba(40, 12, 140, 0.95), transparent 70%),
+    linear-gradient(160deg, #8445f7, #5a28dc);
+  box-shadow:
+    0 16px 30px rgba(90, 40, 220, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+@utility pot-indigo {
+  color: #fff;
+  background:
+    radial-gradient(70% 70% at 0% 110%, rgba(150, 170, 255, 0.85), transparent 65%),
+    radial-gradient(50% 60% at 100% 0%, rgba(190, 140, 255, 0.6), transparent 70%),
+    linear-gradient(160deg, #141650, #2c2496);
+  box-shadow:
+    0 16px 30px rgba(44, 36, 150, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
 /* Kart üstündeki cam kutu */
 @utility glass {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.06));

@@ -114,3 +114,6 @@ export function GripIcon({ size = 14 }: { size?: number }) {
     </svg>
   );
 }
+export const ShieldIcon = pathIcon("M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z");
+export const TvIcon = pathIcon("M3 5h18v11H3zM8 20h8M12 16v4");
+export const MountainIcon = pathIcon("M2 20h20M5 20l7-14 7 14M12 6V3");

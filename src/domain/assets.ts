@@ -107,6 +107,7 @@ export function potsView(l: LedgerData, accountId: string, accountBalance: Kurus
   const allocations = l.potAllocations.filter((a) => potIds.has(a.potId) && a.date <= today);
   const pots: PotView[] = l.pots
     .filter((p) => p.accountId === accountId && !p.archived)
+    .sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0) || a.name.localeCompare(b.name, "tr"))
     .map((p) => {
       const own = allocations.filter((a) => a.potId === p.id);
       const balance = potBalance(own, p.id);

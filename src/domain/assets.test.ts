@@ -52,4 +52,12 @@ describe("assetsView", () => {
     expect(e.worth.total).toBe(0);
     expect(e.gold.price).toBeNull();
   });
+
+  it("kumbaralar oluşturulma sırasıyla, arşivliler hariç", () => {
+    const pot = (n: number, name: string, createdAt?: number, archived = false) => ({
+      id: id(n), name, kind: "saving" as const, target: TL(1_000), style: "violet" as const, accountId: A, archived, createdAt,
+    });
+    const l: LedgerData = { ...ledger, pots: [pot(20, "Zeytin", 2), pot(21, "Arı", 3), pot(22, "Eski", 1, true), pot(23, "Çam"), pot(24, "Bal")] };
+    expect(assetsView(l, A, "2026-12-17").pots.map((p) => p.name)).toEqual(["Bal", "Çam", "Zeytin", "Arı"]);
+  });
 });
