@@ -251,6 +251,8 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
     source?: Expense["source"];
     /** Taksit sayısı; 1 ya da verilmezse tek çekim. */
     installments?: number;
+    /** Harcama dönemi kesim günü; sonraki taksitler dönem başlarına yazılır. */
+    cutoff?: number;
   };
 
   /** Girdiyi satırlara çevirir: tek çekimde bir satır, taksitte her ay için bir satır. */
@@ -266,7 +268,7 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
       throw new RepoError("invalidInstallment", "Taksit sayısı ya da tutar geçersiz.", { reason: (e as Error).message });
     }
     const planId = uuid();
-    const dates = installmentDates(input.date, count);
+    const dates = installmentDates(input.date, count, input.cutoff);
     return parts.map((amount, i) =>
       Expense.parse({ id: uuid(), date: dates[i], amount, ...base, installment: { planId, index: i + 1, count, total: input.amount } }),
     );

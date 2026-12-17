@@ -1,4 +1,5 @@
-import { addMonths, firstDayOfMonth, monthOf, type Day } from "./dates";
+import { CALENDAR, periodOf, periodRange, type Cutoff } from "./cycle";
+import { addMonths, type Day } from "./dates";
 import type { Kurus } from "./money";
 
 /** Hızlı ekle'de sunulan taksit sayıları (1 = tek çekim). */
@@ -18,12 +19,13 @@ export function splitInstallments(total: Kurus, count: number): Kurus[] {
 }
 
 /**
- * Taksitlerin tarihleri: ilki alışveriş günü, sonrakiler izleyen ayların ilk günü.
- * Böylece bir taksit, ait olduğu ayın içinde hiçbir zaman "ileri tarihli" kalmaz.
+ * Taksitlerin tarihleri: ilki alışveriş günü, sonrakiler izleyen harcama dönemlerinin
+ * ilk günü (takvim ayında ayın 1'i, kesim 14'te ayın 15'i). Böylece bir taksit, ait
+ * olduğu dönemin içinde hiçbir zaman "ileri tarihli" kalmaz.
  */
-export function installmentDates(first: Day, count: number): Day[] {
-  const m = monthOf(first);
-  return Array.from({ length: count }, (_, i) => (i === 0 ? first : firstDayOfMonth(addMonths(m, i))));
+export function installmentDates(first: Day, count: number, cutoff: Cutoff = CALENDAR): Day[] {
+  const p = periodOf(first, cutoff);
+  return Array.from({ length: count }, (_, i) => (i === 0 ? first : periodRange(addMonths(p, i), cutoff).from));
 }
 
 /** "Taksit 2/6" */

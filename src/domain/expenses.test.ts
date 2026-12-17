@@ -5,6 +5,7 @@ import {
   categoryTotals,
   changeRatio,
   inMonth,
+  isFutureMonth,
   isMonthClosed,
   monthlyBudget,
   monthToDate,
@@ -175,5 +176,28 @@ describe("bütçe eşiği", () => {
     expect(budgetCrossing(120_000, 130_000, B)).toBeNull();
     expect(budgetCrossing(95_000, 90_000, B)).toBeNull();
     expect(budgetCrossing(0, 500_000, null)).toBeNull();
+  });
+});
+
+describe("kesim dönemiyle", () => {
+  const e = (date: string, amount: number) => ({ date, amount, categoryId: "x" });
+  it("haftalar dönem başından sayılır (kesim 14 → Ocak dönemi 15 Ara – 14 Oca)", () => {
+    const w = weeklyBuckets([e("2026-12-15", 1), e("2026-12-22", 2), e("2027-01-14", 3), e("2027-01-15", 99)], "2027-01", "2026-12-23", 14);
+    expect(w.map((x) => [x.from, x.to, x.total, x.status])).toEqual([
+      ["2026-12-15", "2026-12-21", 1, "past"],
+      ["2026-12-22", "2026-12-28", 2, "current"],
+      ["2026-12-29", "2027-01-04", 0, "future"],
+      ["2027-01-05", "2027-01-14", 3, "future"],
+    ]);
+  });
+  it("dönem başından bugüne, önceki dönemin aynı günleriyle", () => {
+    // Bugün 17 Ara, kesim 14: dönem Ocak (15 Ara–), 3. gün. Önceki dönem Aralık (15 Kas–), 15–17 Kas.
+    const r = monthToDate([e("2026-11-15", 10), e("2026-11-17", 20), e("2026-11-18", 999), e("2026-12-14", 999), e("2026-12-15", 30)], "2026-12-17", 14);
+    expect(r).toMatchObject({ month: "2027-01", prev: "2026-12", current: 30, previous: 30 });
+  });
+  it("dönem gelecekte mi / kapandı mı", () => {
+    expect(isMonthClosed("2026-12", "2026-12-15", 14)).toBe(true);
+    expect(isFutureMonth("2027-01", "2026-12-17", 14)).toBe(false);
+    expect(isFutureMonth("2027-02", "2026-12-17", 14)).toBe(true);
   });
 });

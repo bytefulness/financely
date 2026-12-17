@@ -1,6 +1,7 @@
 import { accountView, potsView, type LedgerData } from "./assets";
+import { CALENDAR, inPeriod, periodOf, type Cutoff } from "./cycle";
 import { addMonths, lastDayOfMonth, monthOf, type Day, type MonthKey } from "./dates";
-import { budgetRatio, categoryTotals, changeRatio, inMonth, monthlyBudget, totalOf } from "./expenses";
+import { budgetRatio, categoryTotals, changeRatio, monthlyBudget, totalOf } from "./expenses";
 import { monthFrom, monthLabel, monthName } from "./format";
 import { goldPosition, goldValue, latestPrice } from "./gold";
 import { formatGrams, formatPercent, formatTL, type Kurus } from "./money";
@@ -73,15 +74,17 @@ export function monthReport(input: {
   categories: readonly CategoryLike[];
   ledger: LedgerData;
   accountId: string;
+  /** Harcama dönemi kesim günü; varlık tarafı her zaman takvim ayıdır. */
+  cutoff?: Cutoff;
 }): MonthReport {
-  const { month, today, expenses, categories, ledger: l, accountId } = input;
+  const { month, today, expenses, categories, ledger: l, accountId, cutoff = CALENDAR } = input;
   const prev = addMonths(month, -1);
   const endDay = lastDayOfMonth(month) < today ? lastDayOfMonth(month) : today;
-  const partial = monthOf(today) === month;
+  const partial = periodOf(today, cutoff) === month;
 
   const visible = expenses.filter((e) => e.date <= today);
-  const cur = inMonth(visible, month);
-  const before = inMonth(visible, prev);
+  const cur = inPeriod(visible, month, cutoff);
+  const before = inPeriod(visible, prev, cutoff);
   const total = totalOf(cur);
   const prevTotal = totalOf(before);
 
@@ -111,7 +114,7 @@ export function monthReport(input: {
 
   const history = Array.from({ length: 6 }, (_, i) => {
     const m = addMonths(month, i - 5);
-    return { month: m, total: totalOf(inMonth(visible, m)) };
+    return { month: m, total: totalOf(inPeriod(visible, m, cutoff)) };
   });
   const withSpend = history.filter((h) => h.total > 0);
   const historyAverage = withSpend.length ? Math.round(withSpend.reduce((s, h) => s + h.total, 0) / withSpend.length) : 0;

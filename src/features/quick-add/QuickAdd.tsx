@@ -2,7 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { ZodError } from "zod";
 import { RepoError, repo } from "../../db";
 import { useCategories, useExpensesBetween } from "../../db/queries";
-import { firstDayOfMonth, lastDayOfMonth, monthOf } from "../../domain/dates";
+import { periodOf, periodRange, periodStartDay } from "../../domain/cycle";
+import { useCutoff } from "../../ui/cycle";
 import { budgetCrossing, monthlyBudget, totalOf } from "../../domain/expenses";
 import { INSTALLMENT_OPTIONS, splitInstallments } from "../../domain/installments";
 import { formatTL } from "../../domain/money";
@@ -83,8 +84,9 @@ function QuickAddForm({ editing, onDone }: { editing: Expense | null; onDone: ()
 
   const selected = categoryId ?? active[0]?.id ?? null;
   const kurus = amountValueToKurus(amount);
-  const month = monthOf(date);
-  const monthExpenses = useExpensesBetween(firstDayOfMonth(month), lastDayOfMonth(month));
+  const cutoff = useCutoff();
+  const range = periodRange(periodOf(date, cutoff), cutoff);
+  const monthExpenses = useExpensesBetween(range.from, range.to);
 
   async function save() {
     if (!selected) return;
@@ -106,7 +108,7 @@ function QuickAddForm({ editing, onDone }: { editing: Expense | null; onDone: ()
       const before = totalOf((monthExpenses ?? []).filter((e) => e.id !== editing?.id && (!planId || e.installment?.planId !== planId)));
       const thisMonth = splitInstallments(kurus, count)[0]!;
       const crossing = budgetCrossing(before, before + thisMonth, monthlyBudget(categories ?? []));
-      const full = { ...input, installments: count };
+      const full = { ...input, installments: count, cutoff };
       if (editing) await repo.replaceExpense(editing.id, full);
       else await repo.addExpense(full);
       const saved = (editing ? "Harcama güncellendi" : "Harcama kaydedildi") + (count > 1 ? ` · ${count} taksit` : "");
@@ -134,7 +136,7 @@ function QuickAddForm({ editing, onDone }: { editing: Expense | null; onDone: ()
         <span className="text-[24px] font-bold text-[#9A97AE]">₺</span>
         <span className="text-[46px] leading-none font-extrabold tracking-[-0.03em]">{displayAmount(amount)}</span>
       </output>
-      {count > 1 && <InstallmentHint total={kurus} count={count} />}
+      {count > 1 && <InstallmentHint total={kurus} count={count} startDay={periodStartDay(cutoff)} />}
 
       <div role="radiogroup" aria-label="Kategori" className="grid grid-cols-4 gap-2">
         {active.map((c) => {
@@ -244,7 +246,7 @@ function QuickAddForm({ editing, onDone }: { editing: Expense | null; onDone: ()
 
 
 /** "6 taksit × ₺2.000 · ilki bu tarihte, sonrakiler her ayın 1'inde" */
-function InstallmentHint({ total, count }: { total: number; count: number }) {
+function InstallmentHint({ total, count, startDay }: { total: number; count: number; startDay: number }) {
   if (total < count) return null;
   const parts = splitInstallments(total, count);
   const first = parts[0]!;
@@ -252,7 +254,7 @@ function InstallmentHint({ total, count }: { total: number; count: number }) {
   return (
     <p className="-mt-2 text-center text-label font-semibold text-muted">
       {count} taksit × {formatTL(rest)}
-      {first !== rest ? ` (ilki ${formatTL(first)})` : ""} · sonrakiler her ayın 1'inde
+      {first !== rest ? ` (ilki ${formatTL(first)})` : ""} · sonrakiler her ayın {startDay === 1 ? "1'inde" : `${startDay}. günü`}
     </p>
   );
 }
