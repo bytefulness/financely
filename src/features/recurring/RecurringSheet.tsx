@@ -75,7 +75,7 @@ function RecurringForm({ recurring, onDone, onDelete }: { recurring: Recurring |
             autoFocus={!recurring}
             placeholder="Kira, Netflix…"
             onChange={(e) => setName(e.target.value)}
-            className="h-12 min-w-0 rounded-[16px] border border-line px-4 text-[15px] font-semibold outline-none focus:border-accent"
+            className="h-12 min-w-0 rounded-[16px] border border-line px-4 text-[16px] font-semibold outline-none focus:border-accent"
           />
         </div>
         <div className="flex flex-col gap-1.5">
@@ -88,7 +88,7 @@ function RecurringForm({ recurring, onDone, onDelete }: { recurring: Recurring |
               placeholder="0"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
-              className="min-w-0 flex-1 bg-transparent text-[15px] font-semibold outline-none"
+              className="min-w-0 flex-1 bg-transparent text-[16px] font-semibold outline-none"
             />
           </span>
         </div>
@@ -100,7 +100,7 @@ function RecurringForm({ recurring, onDone, onDelete }: { recurring: Recurring |
           id="rec-day"
           value={day}
           onChange={(e) => setDay(Number(e.target.value))}
-          className="h-12 rounded-[16px] border border-line bg-surface px-3.5 text-[15px] font-semibold outline-none focus:border-accent"
+          className="h-12 rounded-[16px] border border-line bg-surface px-3.5 text-[16px] font-semibold outline-none focus:border-accent"
         >
           {DAYS.map((d) => (
             <option key={d} value={d}>

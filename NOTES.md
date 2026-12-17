@@ -29,6 +29,8 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
 - Bütün metin Türkçe; ay ekleri `domain/format.ts` (monthFrom/monthIn/percentWithSuffix).
 - Grafikler Recharts; her grafiğe `sr-only` tablo ve figcaption.
 - Dokunma hedefi ≥ 44 px; sheet'ler `ui/Sheet.tsx` (<dialog>).
+- input/select/textarea yazısı ≥ 16 px (iOS daha küçükte odaklanınca sayfayı yakınlaştırır). Sınıfsızlar için `styles.css`'te
+  taban kural var; `text-[15px]` gibi küçük boyut verme. Yakınlaştırma viewport'tan kapatılmaz (erişilebilirlik).
 
 ## Verilmiş kararlar
 

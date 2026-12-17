@@ -170,7 +170,7 @@ export function ReportPage({ month }: { month: MonthKey }) {
           readOnly
           value={fallback ?? ""}
           onFocus={(e) => e.currentTarget.select()}
-          className="h-72 w-full rounded-[18px] border border-line p-3 font-mono text-[12px] leading-relaxed"
+          className="h-72 w-full rounded-[18px] border border-line p-3 font-mono text-[16px] leading-snug"
         />
       </Sheet>
     </div>

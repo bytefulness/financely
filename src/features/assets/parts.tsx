@@ -144,7 +144,7 @@ export function PotDrawPicker({
                   aria-label={`${p.name} kumbarasından düşülecek tutar`}
                   defaultValue={current ? formatTL(current).slice(1) : ""}
                   onChange={(e) => set(p.id, e.target.value)}
-                  className="min-w-0 flex-1 bg-transparent text-[15px] font-semibold outline-none"
+                  className="min-w-0 flex-1 bg-transparent text-[16px] font-semibold outline-none"
                 />
               </span>
             </label>

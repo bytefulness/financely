@@ -57,7 +57,7 @@ function CategoryForm({ category, onDone }: { category: Category | null; onDone:
           maxLength={32}
           autoFocus={!category}
           onChange={(e) => setName(e.target.value)}
-          className="h-12 rounded-[16px] border border-line px-4 text-[15px] font-semibold outline-none focus:border-accent"
+          className="h-12 rounded-[16px] border border-line px-4 text-[16px] font-semibold outline-none focus:border-accent"
         />
       </div>
 
@@ -89,7 +89,7 @@ function CategoryForm({ category, onDone }: { category: Category | null; onDone:
             placeholder="Bütçe yok"
             value={budget}
             onChange={(e) => setBudget(e.target.value)}
-            className="min-w-0 flex-1 bg-transparent text-[15px] font-semibold outline-none"
+            className="min-w-0 flex-1 bg-transparent text-[16px] font-semibold outline-none"
           />
         </span>
       </div>
