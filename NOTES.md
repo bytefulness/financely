@@ -58,6 +58,10 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
    açıksa açılışta ve uygulamaya dönüşte eklenir, değilse ana ekranda "Bekleyen ödemeler"de onay bekler (tutar o ay için
    değiştirilebilir). Harcamada `recurringId` ve not = ödeme adı. Ödeme silinince eklenmiş harcamalar kalır; kategorisi
    silinirse "Diğer"e geçer. Yedekte `recurring` isteğe bağlı (eski yedekler açılır).
+11. Harcama arama (`/harcamalar/ara`, `domain/search.ts`): metin notta ve kategori adında, Türkçe harf ve büyük/küçük
+   harf duyarsız (`fold`), kelimelerin hepsi geçmeli; kategori (çoklu), tutar aralığı (ters girilirse yer değişir), tarih
+   ön ayarı (Tümü / 30 gün / 3 ay / bu yıl). Filtre adreste (`q, k, min, max, d`; tutarlar kuruş). Gelecek taksitler
+   sonuçta yok. Sonuçlar aylara bölünür; ilk 200 satır çizilir, sayı ve toplam hepsinden.
 
 ## Tasarımdan çıkarılanlar (kalan ekranlar)
 

@@ -44,6 +44,11 @@ export function useRecurring() {
   return useCachedLiveQuery("recurring", async () => (await db.recurring.toArray()).sort((a, b) => a.name.localeCompare(b.name, "tr")), []);
 }
 
+/** Bugüne kadarki bütün harcamalar (arama için; tek kullanıcı, küçük veri). */
+export function useExpensesUntil(today: Day) {
+  return useCachedLiveQuery(`until:${today}`, () => db.expenses.where("date").belowOrEqual(today).toArray(), [today]);
+}
+
 export function useFirstExpenseDay() {
   return useCachedLiveQuery("firstExpenseDay", async () => (await db.expenses.orderBy("date").first())?.date ?? null, []);
 }
