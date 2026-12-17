@@ -5,28 +5,42 @@ import { db } from "./db";
 /**
  * Okuma kancaları. useLiveQuery ilk çizimde undefined döner; veri değiştikçe
  * kendiliğinden yenilenir. Hesaplamalar domain/ fonksiyonlarıyla bileşende yapılır.
+ *
+ * Sayfalar arası geçişte tutarlar önce ₺0 görünüp sonra sıçramasın diye her
+ * sorgunun son sonucu bellekte tutulur ve canlı sonuç gelene dek o gösterilir
+ * (stale-while-revalidate). Yalnızca uygulamanın ilk açılışında undefined kalır.
  */
+const lastResult = new Map<string, unknown>();
+
+function useCachedLiveQuery<T>(key: string, query: () => Promise<T> | T, deps: unknown[]): T | undefined {
+  const live = useLiveQuery(query, deps);
+  if (live !== undefined) {
+    lastResult.set(key, live);
+    return live;
+  }
+  return lastResult.get(key) as T | undefined;
+}
 
 /** Bütün kategoriler (arşivliler dahil), sıraya göre. */
 export function useCategories() {
-  return useLiveQuery(() => db.categories.orderBy("order").toArray(), []);
+  return useCachedLiveQuery("categories", () => db.categories.orderBy("order").toArray(), []);
 }
 
 export function useExpensesBetween(from: Day, to: Day) {
-  return useLiveQuery(() => db.expenses.where("date").between(from, to, true, true).toArray(), [from, to]);
+  return useCachedLiveQuery(`expenses:${from}:${to}`, () => db.expenses.where("date").between(from, to, true, true).toArray(), [from, to]);
 }
 
 export function useRecentExpenses(limit: number) {
-  return useLiveQuery(() => db.expenses.orderBy("date").reverse().limit(limit).toArray(), [limit]);
+  return useCachedLiveQuery(`recent:${limit}`, () => db.expenses.orderBy("date").reverse().limit(limit).toArray(), [limit]);
 }
 
 export function useFirstExpenseDay() {
-  return useLiveQuery(async () => (await db.expenses.orderBy("date").first())?.date ?? null, []);
+  return useCachedLiveQuery("firstExpenseDay", async () => (await db.expenses.orderBy("date").first())?.date ?? null, []);
 }
 
 /** Varlık hesapları için bütün olay kayıtları; tek kullanıcı, küçük veri. */
 export function useLedger() {
-  return useLiveQuery(async () => {
+  return useCachedLiveQuery("ledger", async () => {
     const [accounts, snapshots, movements, goldTrades, goldPrices, pots, potAllocations] = await Promise.all([
       db.accounts.toArray(),
       db.snapshots.toArray(),

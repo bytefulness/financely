@@ -1,14 +1,15 @@
 import { Link } from "@tanstack/react-router";
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { useCategories, useExpensesBetween, useLedger, useRecentExpenses } from "../../db/queries";
 import { addMonths, firstDayOfMonth, toEpochDay } from "../../domain/dates";
 import { budgetRatio, monthlyBudget, monthToDate } from "../../domain/expenses";
-import { greeting, monthFrom, percentWithSuffix, relativeDay } from "../../domain/format";
+import { greeting, monthFrom, relativeDay } from "../../domain/format";
 import { CategoryIcon } from "../../ui/categoryIcons";
 import { ChevronRightIcon, EyeIcon, EyeOffIcon } from "../../ui/icons";
 import { usePrivacy, useMoney } from "../../ui/privacy";
 import { useProfileName } from "../../ui/profile";
-import { Card, EmptyNote, IconTile, ProgressBar } from "../../ui/primitives";
+import { Card, EmptyNote, IconTile, cx } from "../../ui/primitives";
+import { CardCarousel } from "./CardCarousel";
 import { useToday } from "../../ui/useToday";
 import { useAssetSheets } from "../assets/AssetSheets";
 import { useAssets } from "../assets/parts";
@@ -35,22 +36,16 @@ export function HomePage() {
   const view = useAssets();
   const ledger = useLedger();
   const categories = useCategories();
-  const recent = useRecentExpenses(2);
+  const recent = useRecentExpenses(3);
   const { openNew, openEdit } = useQuickAdd();
   const sheets = useAssetSheets();
-  const expenses = useExpensesBetween(firstDayOfMonth(addMonths(today.slice(0, 7), -1)), today);
 
   const catById = useMemo(() => new Map((categories ?? []).map((c) => [c.id, c])), [categories]);
-  const mtd = monthToDate(expenses ?? [], today);
-  const budget = monthlyBudget(categories ?? []);
-  const ratio = budgetRatio(mtd.current, budget);
 
   const loading = view === undefined || ledger === undefined || recent === undefined;
   const firstRun =
     !loading && recent.length === 0 && ledger.snapshots.length === 0 && ledger.movements.length === 0 && ledger.goldTrades.length === 0;
 
-  const profit = view?.account.month && view.account.annualRate !== null ? view.account.month.profit : null;
-  const estimated = view?.account.estimate.status === "estimated";
 
   return (
     <div className="flex flex-col gap-4">
@@ -63,6 +58,16 @@ export function HomePage() {
           >
             {name ? name.slice(0, 1).toLocaleUpperCase("tr") : "₺"}
           </Link>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={privacy.toggle}
+              aria-label={privacy.hidden ? "Tutarları göster" : "Tutarları gizle"}
+              aria-pressed={privacy.hidden}
+              className="flex size-9 items-center justify-center rounded-full bg-surface text-muted shadow-[0_2px_8px_rgba(23,18,58,0.06)]"
+            >
+              {privacy.hidden ? <EyeOffIcon size={17} /> : <EyeIcon size={17} />}
+            </button>
           <time
             dateTime={today}
             aria-label={longDate(today)}
@@ -70,6 +75,7 @@ export function HomePage() {
           >
             {dayMonth(today)}
           </time>
+          </div>
         </div>
         <h1 className="text-[28px] leading-[1.2] font-bold tracking-[-0.02em]">
           <span className="text-accent">
@@ -85,60 +91,13 @@ export function HomePage() {
         </h1>
       </header>
 
-      <section className="card-violet flex flex-col overflow-hidden rounded-card-lg" aria-label="Net varlık">
-        <div className="flex flex-col gap-1.5 px-5 pt-[18px] pb-4">
-          <div className="flex items-center justify-between">
-            <span className="text-[13px] font-semibold">Net varlık</span>
-            <button
-              type="button"
-              onClick={privacy.toggle}
-              aria-label={privacy.hidden ? "Tutarları göster" : "Tutarları gizle"}
-              aria-pressed={privacy.hidden}
-              className="glass -mr-1 flex size-11 items-center justify-center rounded-full"
-            >
-              {privacy.hidden ? <EyeOffIcon size={18} /> : <EyeIcon size={18} />}
-            </button>
-          </div>
-          <span className="text-[40px] leading-[1.02] font-extrabold tracking-[-0.03em]">{money.tl(view?.worth.total ?? 0)}</span>
-          <span className="text-label font-semibold opacity-90">
-            {profit !== null ? `${money.delta(profit, { decimals: 0 })} bu ay` : "Bakiyeni girince getirin burada görünür"}
-            {estimated && " · ≈ bugün"}
-          </span>
-        </div>
-        <Link
-          to="/varliklar/ozet"
-          className="flex h-12 items-center justify-between px-5 text-[13px] font-bold"
-          style={{ background: "linear-gradient(180deg, rgba(140,104,248,.7), rgba(170,140,250,.85))" }}
-        >
-          Tüm varlıklarım
-          <ChevronRightIcon size={14} />
-        </Link>
-      </section>
-
-      <Link to="/harcamalar" search={{}} className="card-dark flex flex-col gap-3 rounded-[26px] p-5" aria-label="Bu ay harcama, harcamalara git">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex flex-col gap-1">
-            <span className="text-label opacity-75">Bu ay harcama</span>
-            <span className="text-[30px] leading-none font-extrabold tracking-[-0.03em]">{money.tl(mtd.current)}</span>
-          </div>
-          {mtd.change !== null && (
-            <span className="glass flex-none rounded-full px-2.5 py-1.5 text-label font-bold" title="Önceki ayın aynı günlerine göre">
-              {monthFrom(mtd.prev)} {money.pct(mtd.change, { sign: "always" })}
-            </span>
-          )}
-        </div>
-        {budget !== null && ratio !== null ? (
-          <>
-            <ProgressBar ratio={ratio} tone="white" label="Bütçe kullanımı" />
-            <span className="flex justify-between text-label opacity-80">
-              <span>Bütçenin {money.mask(percentWithSuffix(ratio))}</span>
-              <span>{money.tl(budget)}</span>
-            </span>
-          </>
-        ) : (
-          <span className="text-label opacity-75">{mtd.change !== null ? "Önceki ayın aynı günlerine göre" : "Bütçe belirlenmedi"}</span>
-        )}
-      </Link>
+      <CardCarousel
+        label="Özet kartları"
+        slides={[
+          { id: "spend", label: "Bu ay harcama", content: <SpendCard today={today} /> },
+          { id: "worth", label: "Net varlık", content: <WorthCard /> },
+        ]}
+      />
 
       {firstRun ? (
         <Card className="flex flex-col gap-3 p-5">
@@ -190,5 +149,125 @@ export function HomePage() {
         </Card>
       )}
     </div>
+  );
+}
+
+const MONTH_NAMES = MONTHS;
+
+/** Kartların ortak üst satırı: küçük başlık ve uygulama adı + temassız simgesi. */
+function CardTop({ title }: { title: string }) {
+  return (
+    <div className="flex items-center justify-between">
+      <span className="text-[11px] font-bold tracking-[0.14em] uppercase opacity-80">{title}</span>
+      <span className="flex items-center gap-1.5 opacity-90" aria-hidden="true">
+        <span className="text-[15px] font-extrabold tracking-[-0.02em] italic">Finans</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+          <path d="M8.5 8.5a5 5 0 0 1 0 7M12 6a8.5 8.5 0 0 1 0 12M15.5 3.5a12 12 0 0 1 0 17" />
+        </svg>
+      </span>
+    </div>
+  );
+}
+
+/** Kartın alt satırındaki küçük etiket + değer, kart üstündeki "VALID THRU" gibi. */
+function CardField({ label, children, align = "left" }: { label: string; children: ReactNode; align?: "left" | "right" }) {
+  return (
+    <span className={cx("flex min-w-0 flex-col gap-0.5", align === "right" && "items-end text-right")}>
+      <span className="text-[9.5px] font-bold tracking-[0.14em] uppercase opacity-65">{label}</span>
+      <span className="truncate text-[13px] font-bold">{children}</span>
+    </span>
+  );
+}
+
+function AmountOrSkeleton({ loading, children, className }: { loading: boolean; children: ReactNode; className: string }) {
+  return loading ? (
+    <span className={cx("skeleton skeleton-on-dark h-[34px] w-[62%]", className)} aria-label="Yükleniyor" role="status" />
+  ) : (
+    <span className={className}>{children}</span>
+  );
+}
+
+function SpendCard({ today }: { today: string }) {
+  const money = useMoney();
+  const categories = useCategories();
+  const expenses = useExpensesBetween(firstDayOfMonth(addMonths(today.slice(0, 7), -1)), today);
+  const loading = expenses === undefined || categories === undefined;
+  const mtd = monthToDate(expenses ?? [], today);
+  const budget = monthlyBudget(categories ?? []);
+  const ratio = budgetRatio(mtd.current, budget);
+  const left = budget !== null ? budget - mtd.current : null;
+
+  return (
+    <Link to="/harcamalar" search={{}} className="bank-card card-dark flex flex-col justify-between p-[18px]">
+      <CardTop title={`Harcama · ${MONTH_NAMES[Number(today.slice(5, 7)) - 1]}`} />
+      <div className="flex items-center justify-between">
+        <span className="card-chip" aria-hidden="true" />
+        {mtd.change !== null && !loading && (
+          <span className="glass rounded-full px-2.5 py-1 text-[11px] font-bold" title="Önceki ayın aynı günlerine göre">
+            {monthFrom(mtd.prev)} {money.pct(mtd.change, { sign: "always" })}
+          </span>
+        )}
+      </div>
+      <AmountOrSkeleton loading={loading} className="text-[32px] leading-none font-extrabold tracking-[-0.03em]">
+        {money.tl(mtd.current)}
+      </AmountOrSkeleton>
+      <div className="flex items-end justify-between gap-3">
+        {budget !== null && ratio !== null ? (
+          <>
+            <CardField label="Bütçe">{money.tl(budget)}</CardField>
+            <CardField label={left !== null && left < 0 ? "Aşım" : "Kalan"}>{money.tl(Math.abs(left ?? 0))}</CardField>
+            <CardField label="Kullanım" align="right">
+              {money.pct(ratio, { digits: 0 })}
+            </CardField>
+          </>
+        ) : (
+          <>
+            <CardField label="Bütçe">Belirlenmedi</CardField>
+            <ChevronRightIcon size={16} className="mb-0.5 opacity-80" />
+          </>
+        )}
+      </div>
+    </Link>
+  );
+}
+
+function WorthCard() {
+  const money = useMoney();
+  const view = useAssets();
+  const loading = view === undefined;
+  const profit = view?.account.month && view.account.annualRate !== null ? view.account.month.profit : null;
+  const estimated = view?.account.estimate.status === "estimated";
+  const empty = view !== undefined && !view.account.hasSnapshot && view.gold.position.grams === 0;
+
+  return (
+    <Link to="/varliklar/ozet" className="bank-card card-violet flex flex-col justify-between p-[18px]">
+      <CardTop title="Net varlık" />
+      <div className="flex items-center justify-between">
+        <span className="card-chip" aria-hidden="true" />
+        {view?.account.annualRate != null && (
+          <span className="glass rounded-full px-2.5 py-1 text-[11px] font-bold">yıllık {money.pct(view.account.annualRate)}</span>
+        )}
+      </div>
+      <AmountOrSkeleton loading={loading} className="text-[32px] leading-none font-extrabold tracking-[-0.03em]">
+        {money.tl(view?.worth.total ?? 0)}
+        {estimated && <span className="sr-only"> (bugün için tahmini)</span>}
+      </AmountOrSkeleton>
+      <div className="flex items-end justify-between gap-3">
+        {empty ? (
+          <>
+            <CardField label="Başlangıç">Bakiyeni gir, getirin görünsün</CardField>
+            <ChevronRightIcon size={16} className="mb-0.5 flex-none opacity-80" />
+          </>
+        ) : (
+          <>
+            <CardField label="Bu ay">{profit !== null ? money.delta(profit, { decimals: 0 }) : "—"}</CardField>
+            <CardField label="Hesap">{money.tl(view?.account.balance ?? 0)}</CardField>
+            <CardField label="Altın" align="right">
+              {money.tl(view?.gold.value ?? 0)}
+            </CardField>
+          </>
+        )}
+      </div>
+    </Link>
   );
 }
