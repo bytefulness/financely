@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { isValidDay } from "./dates";
 
+// Zod'un `new Function` ile hızlandırmasını kapat: yayındaki CSP eval'e izin vermiyor ve
+// deneme bile konsola ihlal raporu düşürüyor. Şemalar oluşturulmadan önce çalışmalı;
+// backup.ts'teki şemalar da bu modülü içe aktardığı için sonradan oluşur.
+z.config({ jitless: true });
+
 /**
  * Yalnızca olaylar ve kullanıcının girdiği değerler saklanır. Bakiye, getiri,
  * oran, altın değeri ve kumbara boşluğu her okumada bunlardan hesaplanır.

@@ -102,6 +102,18 @@ numarayla anılır, not ve gün tarihi yoktur (testli).
   burada dönüştürülmeli. Son yedek tarihi `finans:lastBackup` (localStorage).
 - Elle denendi: çevrimdışı açılış ve kayıt, 360/430 px'te taşma yok.
 
+## Yayın (Vercel)
+
+- `vercel.json`: Vite, `pnpm install --frozen-lockfile`, `pnpm build`, çıktı `dist`. Var olan dosya önce sunulur,
+  gerisi `index.html`'e yönlenir (derin bağlantılar). Node `engines: 22.x`.
+- Önbellek: `/assets/*` bir yıl `immutable` (adları hash'li); `sw.js`, `registerSW.js`, `manifest.webmanifest` her
+  seferinde yeniden doğrulanır, yoksa yeni sürüm telefona geç ulaşır.
+- CSP: yalnızca `'self'`; stiller için `'unsafe-inline'` (Recharts/React satır içi stil), fontlar için `data:` (Vite
+  küçük font alt kümelerini gömüyor). Zod `jitless` modunda (`schemas.ts` başı), böylece `eval` gerekmiyor.
+  Yeni bir dış kaynak (CDN, API) eklenirse CSP'ye yazılmalı.
+- Denendi: temiz kopyada kurulum ve build; `vercel.json` başlıklarını uygulayan yerel sunucuda CSP ihlali yok,
+  service worker, çevrimdışı açılış, yedek indirme çalışıyor. Gerçek Vercel ortamında henüz denenmedi.
+
 ## Sonra bakılabilir
 
 - Ana paket ~950 kB (Recharts + zod ana parçada); gerekirse grafikler tembel yüklenebilir.
