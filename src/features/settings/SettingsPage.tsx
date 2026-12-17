@@ -6,7 +6,7 @@ import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { DownloadIcon, UploadIcon } from "../../ui/icons";
 import { usePrivacy } from "../../ui/privacy";
 import { setProfileName, useProfileName } from "../../ui/profile";
-import { BackHeader, Card, ErrorText, FieldLabel } from "../../ui/primitives";
+import { Card, ErrorText, FieldLabel } from "../../ui/primitives";
 import { toast } from "../../ui/Toast";
 import { useToday } from "../../ui/useToday";
 
@@ -75,7 +75,9 @@ export function SettingsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <BackHeader title="Ayarlar" back="/" />
+      <header className="flex h-11 items-center">
+        <h1 className="text-[26px] font-bold tracking-[-0.02em]">Ayarlar</h1>
+      </header>
 
       <Card className="flex flex-col gap-2 p-[18px]">
         <FieldLabel htmlFor="profile-name">Selamlamada görünecek isim</FieldLabel>
