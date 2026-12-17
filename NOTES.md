@@ -75,6 +75,12 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
    detayında "Altın kayıtları"ndan silinir; aktarıma bağlı olan aktarımla birlikte. Ayrılmamış tutar kuruş hassasiyetindeki
    tahminden hesaplanır ve tahminde aşağı yuvarlanır (ekranda görünenin tamamı ayrılabilsin). Açık sheet sayfanın kalanını
    inert yaptığından her sheet kendi Toaster'ını çizer; bildirim en üstteki sheet'te görünür.
+14. Düzenli ödemelerin bu ayki durumu (`monthStatus`): bekleyen ay varsa "onay bekliyor"; bu ay `recurringId`'li harcama
+   varsa "ödendi" (gerçek tutarıyla), işlenip harcaması yoksa "atlandı", değilse vadeye kalan gün. Liste önce işlem
+   isteyenler, sonra sıradakiler. Gelecek aylar (`/harcamalar/gelecek`, `domain/upcoming.ts`): bu dönemden başlayarak
+   6 dönem; düzenli ödemelerin işlenmemiş ayları bugünkü tutarla tahmin, ileri tarihli harcamalar (taksitler) kayıttan.
+   Vadesi geçmiş bekleyen ödeme bu döneme yazılır; dönemler kesim gününe uyar. Tutar kutuları ortak `MoneyInput` ile
+   yazarken binlik ayırır. Sheet içeriği diyalog açıldıktan sonra çizilir; böylece içerideki `autoFocus` çalışır.
 
 ## Tasarımdan çıkarılanlar (kalan ekranlar)
 

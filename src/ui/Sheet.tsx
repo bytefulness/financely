@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { CloseIcon } from "./icons";
 import { Toaster } from "./Toast";
 
@@ -24,12 +24,17 @@ export function Sheet({
   // diğerine geçerken (ör. detay → onay) yeni açılanın durumu silinir.
   const openRef = useRef(open);
 
-  useEffect(() => {
+  // İçerik, diyalog açıldıktan sonra (aynı karede, boyamadan önce) çizilir: kapalı
+  // diyalogdaki alan odak alamaz, böylece içerideki autoFocus çalışır.
+  const [shown, setShown] = useState(false);
+
+  useLayoutEffect(() => {
     openRef.current = open;
     const dialog = ref.current;
     if (!dialog) return;
     if (open && !dialog.open) dialog.showModal();
     if (!open && dialog.open) dialog.close();
+    setShown(open);
   }, [open]);
 
   // Kapanınca içerik sıfırlansın: açık değilken çocukları çizme.
@@ -50,7 +55,7 @@ export function Sheet({
       }}
       className="m-0 mx-auto mt-auto max-h-[94dvh] w-full max-w-[430px] overflow-y-auto overscroll-contain rounded-t-[32px] bg-surface p-0 text-ink backdrop:bg-ink/45"
     >
-      {open && (
+      {open && shown && (
         <div className="flex flex-col gap-4 px-5 pt-2.5 pb-[max(24px,env(safe-area-inset-bottom))]">
           <div className="mx-auto h-[5px] w-10 flex-none rounded-full bg-line" aria-hidden="true" />
           <header className="flex items-center justify-between gap-3">

@@ -1,4 +1,4 @@
-import { addMonths, daysInMonth, monthOf, type Day, type MonthKey } from "./dates";
+import { addMonths, daysBetween, daysInMonth, monthOf, type Day, type MonthKey } from "./dates";
 import type { Kurus } from "./money";
 import type { Recurring } from "./schemas";
 
@@ -64,4 +64,32 @@ export function allPending<R extends Pick<Recurring, "startMonth" | "lastMonth" 
   return list
     .flatMap((r) => pendingOccurrences(r, today).map((o) => ({ ...o, recurring: r })))
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+
+/** Bir ödemenin bu aydaki durumu (takvim ayı; vade günü ayın içinde). */
+export type MonthStatus =
+  | { kind: "paid"; date: Day; amount: Kurus }
+  | { kind: "skipped"; date: Day }
+  | { kind: "pending"; date: Day; count: number }
+  | { kind: "upcoming"; date: Day; daysLeft: number };
+
+/**
+ * `paid`: bu ay bu ödemeden eklenmiş harcamalar (recurringId → tutar). İşlenmiş ay
+ * harcaması varsa ödendi, yoksa atlandı sayılır. Bekleyen ay varsa (geçmiş aylardan
+ * kalanlar dahil) onay bekler; yoksa sıradaki vadeye kalan gün döner.
+ */
+export function monthStatus(
+  r: Pick<Recurring, "id" | "startMonth" | "lastMonth" | "day">,
+  today: Day,
+  paid: ReadonlyMap<string, Kurus>,
+): MonthStatus {
+  const pending = pendingOccurrences(r, today);
+  if (pending.length > 0) return { kind: "pending", date: pending[0]!.date, count: pending.length };
+  const month = monthOf(today);
+  const date = dueDate(month, r.day);
+  const amount = paid.get(r.id);
+  if (amount !== undefined) return { kind: "paid", date, amount };
+  if (r.lastMonth !== null && r.lastMonth >= month && r.startMonth <= month) return { kind: "skipped", date };
+  const next = nextOccurrence(r).date;
+  return { kind: "upcoming", date: next, daysLeft: daysBetween(today, next) };
 }
