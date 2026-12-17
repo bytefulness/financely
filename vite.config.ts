@@ -8,7 +8,10 @@ import { manifestShortcuts } from "./src/ui/shortcuts";
 export default defineConfig({
   plugins: [
     // Router eklentisi React eklentisinden önce gelmeli.
-    tanstackRouter({ target: "react", autoCodeSplitting: true }),
+    // Rotalar ayrı parçalara bölünmez: açık kalan eski sürüm, yeni yayından sonra sunucudan
+    // kalkmış bir parçayı istemeye kalkıp "modül yüklenemedi" hatası vermesin. Her şey zaten
+    // service worker önbelleğinde; bölmenin kazancı yok.
+    tanstackRouter({ target: "react", autoCodeSplitting: false }),
     react(),
     tailwindcss(),
     VitePWA({
