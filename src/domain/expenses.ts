@@ -96,3 +96,28 @@ export function monthToDate(expenses: readonly ExpenseLike[], today: Day) {
   }
   return { month, prev, current, previous, change: changeRatio(current, previous) };
 }
+
+/**
+ * Haftalık grafikte gelecek haftaların tahmini: ay başından bugüne günlük ortalama ×
+ * haftanın gün sayısı. Biten ve devam eden haftalar olduğu gibi kalır (projected: false).
+ */
+export function projectWeeks(weeks: readonly WeekBucket[], today: Day): (WeekBucket & { value: Kurus; projected: boolean })[] {
+  const current = weeks.find((w) => w.status === "current");
+  let spent = 0;
+  let days = 0;
+  for (const w of weeks) {
+    if (w.status === "past") {
+      spent += w.total;
+      days += Number(w.to.slice(8)) - Number(w.from.slice(8)) + 1;
+    } else if (w.status === "current") {
+      spent += w.total;
+      days += Number(today.slice(8)) - Number(w.from.slice(8)) + 1;
+    }
+  }
+  const daily = current && days > 0 ? spent / days : 0;
+  return weeks.map((w) => {
+    if (w.status !== "future" || !current) return { ...w, value: w.total, projected: false };
+    const len = Number(w.to.slice(8)) - Number(w.from.slice(8)) + 1;
+    return { ...w, value: Math.round(daily * len), projected: true };
+  });
+}

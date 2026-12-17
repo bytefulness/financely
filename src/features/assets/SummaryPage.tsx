@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
-import { monthOf } from "../../domain/dates";
-import { monthShort, shortDate } from "../../domain/format";
+import { addDays, monthOf } from "../../domain/dates";
+import { monthShort, monthShortIn, shortDate } from "../../domain/format";
 import { formatGrams, formatPercent } from "../../domain/money";
 import { TARGET_ALLOCATION } from "../../domain/portfolio";
 import { BankIcon, GoldIcon } from "../../ui/icons";
@@ -117,7 +117,7 @@ export function SummaryPage() {
           />
           <div className="flex items-center justify-between gap-1">
             <span className="text-label font-bold text-muted">
-              {prevPeriod ? `önceki ${formatPercent(prevPeriod.annualRate!)}` : ""}
+              {prevPeriod ? `${monthShortIn(monthOf(addDays(prevPeriod.end, -1)))} ${formatPercent(prevPeriod.annualRate!)}` : ""}
             </span>
             <button type="button" onClick={sheets.openBalance} className="h-8 rounded-full bg-accent-soft px-2.5 text-label font-bold text-accent-ink">
               Gir

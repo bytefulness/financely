@@ -93,13 +93,14 @@ export function CategoriesPage() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    // Ekran boyu: kök kapsayıcının üst/alt boşlukları düşülür; liste kalan alanı doldurur.
+    <div className="flex min-h-[calc(100dvh-max(24px,calc(env(safe-area-inset-top)+12px))-28px-env(safe-area-inset-bottom))] flex-col gap-4">
       <BackHeader title="Kategoriler" back="/harcamalar" right={<span className="text-label text-muted">{active.length} kategori</span>} />
       <p className="text-[13px] leading-normal font-medium text-muted">
         Sürükleyip sırala, bütçe koy. Silinen kategorinin harcamaları “Diğer”e taşınır.
       </p>
 
-      <ul ref={listRef} className="flex flex-col rounded-card bg-surface px-3.5 py-2 shadow-soft">
+      <ul ref={listRef} className="flex flex-1 flex-col rounded-card bg-surface px-3.5 py-2 shadow-soft">
         {rows.map((c, i) => {
           const dragging = drag?.id === c.id;
           const offset = dragging ? drag.dy - (i - drag.startIndex) * ROW_H : 0;
@@ -156,10 +157,12 @@ export function CategoriesPage() {
         {announce}
       </p>
 
-      <PrimaryButton onClick={() => setEditing("new")}>
-        <PlusIcon size={18} />
-        Yeni kategori
-      </PrimaryButton>
+      <div className="sticky bottom-[calc(16px+env(safe-area-inset-bottom))]">
+        <PrimaryButton onClick={() => setEditing("new")}>
+          <PlusIcon size={18} />
+          Yeni kategori
+        </PrimaryButton>
+      </div>
 
       <CategorySheet
         open={editing !== null}

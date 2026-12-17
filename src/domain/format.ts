@@ -28,6 +28,14 @@ export function monthFrom(m: MonthKey): string {
   return `${monthName(m)}'${ABLATIVE[monthIndex(m)]}`;
 }
 
+/** Kısaltmanın okunuşuna göre: "Eyl'de", "Kas'ta", "Nis'te". */
+const LOCATIVE_SHORT = ["da", "da", "da", "te", "da", "da", "de", "da", "de", "de", "ta", "da"];
+
+/** "Eyl'de" */
+export function monthShortIn(m: MonthKey): string {
+  return `${monthShort(m)}'${LOCATIVE_SHORT[monthIndex(m)]}`;
+}
+
 /** "Eylül'de" */
 export function monthIn(m: MonthKey): string {
   return `${monthName(m)}'${LOCATIVE[monthIndex(m)]}`;

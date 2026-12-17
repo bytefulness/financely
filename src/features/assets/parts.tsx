@@ -1,9 +1,9 @@
-import { useId, useMemo } from "react";
+import { useId, useLayoutEffect, useMemo, useRef } from "react";
 import { Area, AreaChart, Line, LineChart, ResponsiveContainer, Tooltip, YAxis } from "recharts";
 import { PROFIT_ACCOUNT_ID } from "../../db";
 import { useLedger } from "../../db/queries";
 import { assetsView, type PotView } from "../../domain/assets";
-import { formatTL, parseTL, type Kurus } from "../../domain/money";
+import { formatTL, groupAmountInput, parseTL, type Kurus } from "../../domain/money";
 import type { PotDraw } from "../../domain/pots";
 import { useMoney } from "../../ui/privacy";
 import { cx } from "../../ui/primitives";
@@ -35,6 +35,19 @@ export function AmountField({
   suffix?: string;
 }) {
   const id = useId();
+  const input = useRef<HTMLInputElement>(null);
+  // Biçimlemeden sonra imleç, solundaki rakam ve virgül sayısı korunarak geri konur.
+  const caret = useRef<number | null>(null);
+  const shown = suffix ? value : groupAmountInput(value);
+  useLayoutEffect(() => {
+    const el = input.current;
+    const want = caret.current;
+    caret.current = null;
+    if (!el || want === null || document.activeElement !== el) return;
+    let pos = 0;
+    for (let seen = 0; pos < shown.length && seen < want; pos++) if (/[\d,]/.test(shown[pos]!)) seen++;
+    el.setSelectionRange(pos, pos);
+  }, [shown]);
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={id} className="text-label font-semibold text-muted">
@@ -52,9 +65,17 @@ export function AmountField({
           inputMode="decimal"
           autoComplete="off"
           placeholder={placeholder}
-          value={value}
+          ref={input}
+          value={shown}
           autoFocus={autoFocus}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => {
+            const raw = e.target.value;
+            if (suffix) return onChange(raw);
+            const left = raw.slice(0, e.target.selectionStart ?? raw.length);
+            // Sonda yazılan nokta virgüle döner: imleç hesabında onu da say.
+            caret.current = (left.match(/[\d,]/g)?.length ?? 0) + (left.endsWith(".") && !raw.includes(",") && left === raw ? 1 : 0);
+            onChange(groupAmountInput(raw, { deleting: raw.length < shown.length }));
+          }}
           className={cx("min-w-0 flex-1 bg-transparent outline-none", big ? "text-[30px] font-extrabold" : "text-[16px] font-semibold")}
         />
         {suffix && <span className="text-[15px] font-bold text-muted">{suffix}</span>}

@@ -97,7 +97,7 @@ export function PotsSection({ view }: { view: AssetsView }) {
         <button
           type="button"
           onClick={() => setOpen({ kind: "new" })}
-          className="flex h-9 items-center gap-1 rounded-full bg-accent-soft px-3 text-[13px] font-bold text-accent-ink"
+          className="flex h-9 items-center gap-1 rounded-full bg-surface px-3.5 text-[13px] font-bold text-accent-ink shadow-[0_2px_8px_rgba(23,18,58,0.06)]"
         >
           <PlusIcon size={14} />
           Yeni
@@ -120,8 +120,9 @@ export function PotsSection({ view }: { view: AssetsView }) {
           ))}
         </div>
       )}
-      <p className="-mt-1 text-label font-medium text-muted">
-        Kumbaralara ayrılmamış bakiye <span className="font-bold text-ink">{money.tl(view.unallocated)}</span>
+      <p className="-mt-1 flex items-baseline justify-between gap-3 text-label font-medium text-muted">
+        <span>Kumbaralara ayrılmamış bakiye</span>
+        <span className="font-bold text-ink">{money.tl(view.unallocated)}</span>
       </p>
 
       <Sheet open={open?.kind === "new" || open?.kind === "edit"} onClose={close} title={open?.kind === "edit" ? "Kumbarayı düzenle" : "Yeni kumbara"}>

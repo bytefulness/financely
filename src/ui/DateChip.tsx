@@ -1,7 +1,6 @@
 import { useId } from "react";
 import type { Day } from "../domain/dates";
 import { dateChipLabel } from "../domain/format";
-import { CalendarIcon } from "./icons";
 import { useToday } from "./useToday";
 
 /** "Bugün, 17 Ara" hapı; dokununca cihazın tarih seçicisi açılır. Gelecek tarih seçilemez. */
@@ -9,8 +8,7 @@ export function DateChip({ value, onChange, label = "Tarih" }: { value: Day; onC
   const today = useToday();
   const id = useId();
   return (
-    <span className="relative inline-flex h-11 items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 text-[13px] font-semibold text-ink focus-within:outline-2 focus-within:outline-accent">
-      <CalendarIcon size={15} />
+    <span className="relative inline-flex h-9 items-center rounded-full border border-line bg-surface px-3.5 text-[13px] font-semibold text-ink focus-within:outline-2 focus-within:outline-accent">
       <span aria-hidden="true">{dateChipLabel(value, today)}</span>
       <label htmlFor={id} className="sr-only">
         {label}

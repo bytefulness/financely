@@ -1,4 +1,4 @@
-import { Link, Outlet, createRootRoute } from "@tanstack/react-router";
+import { Link, Outlet, createRootRoute, useRouterState } from "@tanstack/react-router";
 import { AssetSheetsProvider } from "../features/assets/AssetSheets";
 import { QuickAddProvider, useQuickAdd } from "../features/quick-add/QuickAdd";
 import { PillNav } from "../ui/PillNav";
@@ -9,15 +9,24 @@ export const Route = createRootRoute({
   notFoundComponent: NotFound,
 });
 
+/** Alt menü yalnızca üç ana ekranda; geri başlıklı alt sayfalarda gizli (tasarımdaki gibi). */
+const TAB_PATHS = new Set(["/", "/harcamalar", "/varliklar"]);
+
 function RootLayout() {
+  const path = useRouterState({ select: (s) => s.location.pathname.replace(/\/+$/, "") || "/" });
+  const tabs = TAB_PATHS.has(path);
   return (
     <QuickAddProvider>
       <AssetSheetsProvider>
-        <div className="mx-auto min-h-dvh w-full max-w-[430px] px-5 pt-[max(24px,env(safe-area-inset-top))] pb-[calc(112px+env(safe-area-inset-bottom))]">
+        <div
+          className={`mx-auto min-h-dvh w-full max-w-[430px] px-5 pt-[max(24px,calc(env(safe-area-inset-top)+12px))] ${
+            tabs ? "pb-[calc(112px+env(safe-area-inset-bottom))]" : "pb-[calc(28px+env(safe-area-inset-bottom))]"
+          }`}
+        >
           <main>
             <Outlet />
           </main>
-          <Nav />
+          {tabs && <Nav />}
           <Toaster />
         </div>
       </AssetSheetsProvider>

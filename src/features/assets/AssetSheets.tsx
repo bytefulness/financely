@@ -3,7 +3,7 @@ import { ZodError } from "zod";
 import { RepoError, repo } from "../../db";
 import { formatGrams, formatTL, parseTL } from "../../domain/money";
 import type { PotDraw } from "../../domain/pots";
-import { GoldIcon } from "../../ui/icons";
+import { ChevronRightIcon, GoldIcon } from "../../ui/icons";
 import { DateChip } from "../../ui/DateChip";
 import { shortDate } from "../../domain/format";
 import { useMoney } from "../../ui/privacy";
@@ -204,6 +204,7 @@ function MovementForm({ initial, initialPotId, onDone }: { initial: MovementType
                 <span className={cx("size-5 flex-none rounded-full border-solid", source === v ? "border-[6px] border-accent" : "border-2 border-[#C4C1D4]")} />
                 <span className="flex-1 text-body">{label}</span>
                 <span className="text-[13px] font-medium text-muted">{right}</span>
+                {v === "pot" && <ChevronRightIcon size={15} className="text-muted" />}
               </button>
             ))}
           </div>

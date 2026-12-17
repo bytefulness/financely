@@ -92,3 +92,26 @@ export function sumKurus(values: Iterable<Kurus>): Kurus {
   for (const v of values) total += v;
   return total;
 }
+
+/**
+ * Tutar alanına yazılanı canlı biçimler: "8000" → "8.000", "1234,5" → "1.234,5".
+ * Nokta binlik ayraçtır; tek başına sonda yazılan ya da 1–2 haneyle biten tek nokta
+ * ondalık sayılır ve virgüle çevrilir. Kuruş en çok iki hane. Sonuç parseTL ile okunur.
+ * Silerken ("1.000" → "1.00") nokta hep ayraçtır: `deleting` bunu söyler.
+ */
+export function groupAmountInput(raw: string, { deleting = false }: { deleting?: boolean } = {}): string {
+  let s = raw.replace(/[^\d.,]/g, "");
+  if (!deleting && !s.includes(",")) {
+    const dots = s.split(".").length - 1;
+    if (s.endsWith(".") || (dots === 1 && /\.\d{1,2}$/.test(s))) {
+      const i = s.lastIndexOf(".");
+      s = s.slice(0, i) + "," + s.slice(i + 1);
+    }
+  }
+  const comma = s.indexOf(",");
+  const intDigits = (comma < 0 ? s : s.slice(0, comma)).replace(/\D/g, "").replace(/^0+(?=\d)/, "");
+  const grouped = intDigits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  if (comma < 0) return grouped;
+  const frac = s.slice(comma + 1).replace(/\D/g, "").slice(0, 2);
+  return `${grouped || "0"},${frac}`;
+}

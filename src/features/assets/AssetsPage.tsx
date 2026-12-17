@@ -48,7 +48,7 @@ export function AssetsPage() {
               <ChevronRightIcon size={13} />
             </Link>
             <span className="text-[30px] leading-[1.05] font-extrabold tracking-[-0.03em]">
-              {account.estimate.status === "estimated" && !money.hidden ? "≈ " : ""}
+              {account.estimate.status === "estimated" && <span className="sr-only">tahmini </span>}
               {money.tl(account.balance)}
             </span>
             <span className="text-label opacity-90">

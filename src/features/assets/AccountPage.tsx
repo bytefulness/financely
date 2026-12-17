@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { PROFIT_ACCOUNT_ID, RepoError, repo } from "../../db";
 import { useLedger } from "../../db/queries";
-import { monthOf } from "../../domain/dates";
+import { addMonths, monthOf } from "../../domain/dates";
+import type { PeriodReturn } from "../../domain/returns";
 import { monthLabel, monthName, shortDate } from "../../domain/format";
 import { formatGrams } from "../../domain/money";
 import { ArrowDownIcon, ArrowUpIcon, PencilIcon, TransferIcon } from "../../ui/icons";
@@ -11,6 +12,12 @@ import { BackHeader, ChoiceChip, EmptyNote, cx } from "../../ui/primitives";
 import { toast } from "../../ui/Toast";
 import { useToday } from "../../ui/useToday";
 import { useAssets } from "./parts";
+
+/** Tam bir ayı kapsayan dönem "Kasım getirisi", diğerleri "dönem getirisi". */
+function periodTitle(p: PeriodReturn): string {
+  const whole = p.start.endsWith("-01") && p.end.endsWith("-01") && addMonths(monthOf(p.start), 1) === monthOf(p.end);
+  return whole ? `${monthName(monthOf(p.start))} getirisi` : "dönem getirisi";
+}
 
 type Filter = "all" | "dep" | "out" | "snap";
 type Row = {
@@ -42,7 +49,7 @@ export function AccountPage() {
   const rows: Row[] = [];
   for (const m of ledger.movements) {
     if (m.type === "deposit" && m.accountId === PROFIT_ACCOUNT_ID) {
-      rows.push({ id: m.id, kind: "dep", date: m.date, title: "Yatırma", sub: m.potId ? `Kumbara: ${potName.get(m.potId) ?? "—"}` : "", amount: m.amount, isSnapshot: false });
+      rows.push({ id: m.id, kind: "dep", date: m.date, title: "Yatırma", sub: m.potId ? `${potName.get(m.potId) ?? "—"} kumbarasına` : "", amount: m.amount, isSnapshot: false });
     } else if (m.type === "withdraw" && m.accountId === PROFIT_ACCOUNT_ID) {
       rows.push({ id: m.id, kind: "wd", date: m.date, title: "Çekme", sub: drawnByMovement.has(m.id) ? "kumbaradan" : "ayrılmamış bakiyeden", amount: -m.amount, isSnapshot: false });
     } else if (m.type === "transfer" && (m.fromAccountId === PROFIT_ACCOUNT_ID || m.toAccountId === PROFIT_ACCOUNT_ID)) {
@@ -53,7 +60,7 @@ export function AccountPage() {
   }
   for (const s of ledger.snapshots.filter((x) => x.accountId === PROFIT_ACCOUNT_ID)) {
     const p = periodByEnd.get(s.date);
-    rows.push({ id: s.id, kind: "snap", date: s.date, title: "Bakiye girişi", sub: p ? `dönem getirisi ${money.delta(p.profit, { decimals: 0 })}` : "", amount: s.balance, isSnapshot: true });
+    rows.push({ id: s.id, kind: "snap", date: s.date, title: "Bakiye girişi", sub: p ? `${periodTitle(p)} ${p.profit < 0 ? money.delta(p.profit, { decimals: 0 }) : money.tl(p.profit)}` : "", amount: s.balance, isSnapshot: true });
   }
   rows.sort((a, b) => (a.date === b.date ? (a.isSnapshot ? -1 : 1) : a.date < b.date ? 1 : -1));
 
