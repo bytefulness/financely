@@ -1,0 +1,98 @@
+# Geliştirme notları
+
+Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım tuvali
+(claude.ai/artifact/5rWwUZDWxKJLczkyNPwE34, `project/*.dc.html`). Çalışma dalı: `pwa`.
+
+## Komutlar
+
+`pnpm dev` · `pnpm test` · `pnpm typecheck` · `pnpm build` (routeTree.gen.ts'i de üretir)
+
+## Durum
+
+| Adım | Durum |
+|---|---|
+| 1 İskelet | ✓ |
+| 2 Domain + testler | ✓ |
+| 3 Veri katmanı (Dexie, repo, seed) | ✓ |
+| 4 Harcama akışı | ✓ |
+| 5 Varlık akışı | sırada |
+| 6 Kumbaralar | — |
+| 7 Ana ekran, ay sonu raporu, Claude özeti | — |
+| 8 PWA, JSON yedek | — |
+
+## Kurallar
+
+- `src/domain/` saf: yalnızca `zod` ve göreli import (testle korunuyor). Bütün hesap orada.
+- Yazmalar yalnızca `repo` (`src/db/index.ts`) üzerinden; okumalar `src/db/queries.ts` kancalarıyla.
+  Varlık ekranları `useLedger()` ile bütün olayları alıp domain fonksiyonlarıyla hesaplar.
+- Tutarlar gizlenebilir: ekranda tutar `useMoney()` (`ui/privacy.ts`) ile yazılır.
+- Bütün metin Türkçe; ay ekleri `domain/format.ts` (monthFrom/monthIn/percentWithSuffix).
+- Grafikler Recharts; her grafiğe `sr-only` tablo ve figcaption.
+- Dokunma hedefi ≥ 44 px; sheet'ler `ui/Sheet.tsx` (<dialog>).
+
+## Verilmiş kararlar
+
+1. Bakiye girişi o günün SONUNDAKİ bakiye; dönem (d₀, d₁]. Aynı gün hareketleri girişe dahil sayılır
+   → bakiye sheet'inde not: "Bugünkü hareketler bu bakiyeye dahil sayılır."
+2. Aylık kâr payı penceresi (önceki ayın son günü, bu ayın son günü]. İlk giriş ay içindeyse `partial`.
+3. Aktarım fiyatı o günün gram fiyatı olarak da kaydedilir (net varlık aktarımda değişmez).
+4. Gelecek tarihli kayıt reddedilir. Hiç bakiye girişi yoksa hesap 0'dan başlamış sayılır.
+5. Kumbara arşivlenince tutarı ayrılmamışa döner. Kumbara "son 3 ay" cari ayı da kapsar.
+6. **Yapılacak (5. adım):** bakiye girişi kumbaraların altına inerse reddetmek yerine
+   `setBalance({..., potDraws})` ile kumbaralardan düşülecek kısım sorulur (`needsPotSelection`,
+   çekimdeki akışın aynısı). Sabit kimlikler: `PROFIT_ACCOUNT_ID`, `GOLD_ACCOUNT_ID`, `OTHER_CATEGORY_ID`.
+
+## Tasarımdan çıkarılanlar (kalan ekranlar)
+
+**Varlıklar** (`/varliklar`): başlık + "Hareketler ›" hapı → `/varliklar/hesap`. Mor kart: "Kâr payı hesabı ›",
+bakiye 30/800, "bu ay ≈ +₺X kâr payı", sağ üstte "yıllık %38,2" hapı, beyaz bakiye çizgisi (son 6 ay, alan dolgulu),
+4 cam düğme 52px yükseklik: Yatır (ArrowUp), Çek (ArrowDown), Aktar (Transfer), Bakiye gir (Pencil).
+"Kumbaralar" + "+ Yeni" hapı; yatay kayan kartlar 300×189, radius 22, padding 18; altında
+"Kumbaralara ayrılmamış bakiye ₺X". Altın satırı: ikon kutusu, "Altın · 22,5 g", "Gram ₺1.188 · 1 Ara",
+değer ve "Fiyat gir" hapı.
+
+Kumbara kart arka planları:
+- dark: `radial-gradient(85% 85% at 60% 125%, rgba(240,170,255,1), rgba(170,100,255,.75) 35%, rgba(60,20,140,0) 72%), radial-gradient(55% 65% at 108% -5%, rgba(120,150,255,.55), transparent 70%), linear-gradient(160deg,#0E0826,#1A0F45 55%,#2A1670)`; gölge `0 16px 30px rgba(26,15,69,.35)`
+- violet: `radial-gradient(60% 55% at 20% 0%, rgba(205,160,255,.95), transparent 70%), radial-gradient(70% 70% at 105% 100%, rgba(40,12,140,.95), transparent 70%), linear-gradient(160deg,#8445F7,#5A28DC)`; gölge `rgba(90,40,220,.32)`
+- indigo: `card-indigo`; gölge `rgba(44,36,150,.3)`; hepsine `inset 0 1px 0 rgba(255,255,255,.22)`
+Kart içeriği: ad 15/700, alt yazı ("Kumbara" / "Alınacak") 12 opacity .8, sağ üstte 38px cam ikon kutusu;
+altta "₺93.000 / ₺150.000", beyaz ilerleme çubuğu 5px, "Tahmini Eyl 2027" ve "%62".
+Kumbara ikonları: kalkan `M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z`, TV `M3 5h18v11H3zM8 20h8M12 16v4`,
+dağ `M2 20h20M5 20l7-14 7 14M12 6V3`.
+
+**Hareket sheet'i** (Yatır/Çek/Aktar): başlık "Kâr payı hesabı", Segmented, "Tutar" kutusu (64px, 1.5px mor kenar,
+₺ + 30/800 input). Yatır: "Bir kumbaraya ayır (isteğe bağlı)" çipleri (Ayırma / kumbaralar). Çek: "Nereden düşülsün?"
+radyo listesi (Ayrılmamış bakiye ₺X / Bir kumbaradan ›) + "Çekilen para harcama sayılmaz, getiri hesabından da düşülür."
+Aktar: "Nereye?" Altın satırı "2 g × ₺1.188" + "Net varlık değişmez; para hesaptan çıkar, altın olarak girer."
+Tarih çipi, kaydet düğmesi ("Yatırmayı/Çekimi/Aktarımı kaydet").
+
+**Hesap hareketleri** (`/varliklar/hesap`): koyu kart "≈ Bugünkü bakiye", yıllık hapı, 3 kutu (Yatırılan, Çekilen,
+Kâr payı; bu ay), "Aralık · çekim getiriden ayrı tutulur". Filtre: Tümü / Yatırma / Çıkış (çekim+aktarım) / Bakiye.
+Ay başlıklı zaman akışı; satır: ikon kutusu (bakiye satırı gri), başlık, alt yazı ("1 Ara · Kasım getirisi ₺6.850",
+"15 Kas · Acil durum fonuna", "28 Kas · 2 g × ₺1.200"), tutar (yatırma mor, bakiye gri). Satıra dokununca silme.
+
+**Varlık detayı** (`/varliklar/ozet`, başlık "Varlıklarım", geri → `/`): mor kart net varlık, dağılım çubuğu
+(beyaz kâr payı / `gold` altın, 3px boşluk, %35 hedef çizgisi lacivert), lejant. Liste: Kâr payı hesabı
+("Günlük kâr payı · 1 Ara girildi"), Altın ("22,5 g × ₺1.188"). "Kur ve oranlar": iki kart (Gram altın + mini çizgi
++ "+%4,8 bu ay" + Gir; Kâr payı oranı + dönem noktaları + "Eyl'de %41,0" + Gir). Altta açıklama paragrafı.
+
+**Ana ekran**: avatar (baş harf) + tarih hapı; "{selamlama}," mor + isim (isim yok → yalnızca selamlama);
+mor net varlık kartı (göz düğmesi, tutar 40/800, "+₺6.120 bu ay · ≈ bugün", "Tüm varlıklarım ›" şeridi
+`linear-gradient(180deg, rgba(140,104,248,.7), rgba(170,140,250,.85))`); koyu "Bu ay harcama" kartı → /harcamalar
+(sağ üstte "Kasım'dan +%8,5" hapı, bütçe çubuğu); "Son işlemler" + "Tümü", son 2 harcama.
+
+**Ay sonu raporu**: başlık "{Ay} özeti"; mor kart toplam 36/800, "Ekim'den ₺1.850 az", 2 cam kutu
+(Tasarruf oranı, Varlık değişimi); "Son 6 ay" çubuklar (son ay gradyan `#8B6BFF→#5532EE`, diğerleri `#EEEAFB`,
+"ort. ₺X"); "Öne çıkanlar" 3 satır (en çok artan/azalan kategori, yeni kategori); "Claude için özeti kopyala".
+Tasarruf oranı = ay içi net yatırım ÷ (net yatırım + harcama); net yatırım = yatırılan − çekilen, ≤ 0 ise %0.
+Varlık değişimi = ay sonu − ay başı net varlık.
+
+## Kalan işler
+
+- 5: varlık ekranları, hareket sheet'i, bakiye ve gram fiyatı sheet'leri, `setBalance` + potDraws, hareket silme.
+- 6: yeni kumbara sheet'i (ad, tür, hedef, stil), kumbara detay sheet'i (ekle/çıkar, düzenle, arşivle), tahmini bitiş.
+- 7: ana ekran, ay sonu raporu, `domain/summary.ts` (Claude özeti: ay, toplam, fark, kategori toplamları,
+  aylık kâr payı, gerçekleşen yıllık, altın gram ve değer, kumbara ilerlemeleri; isim/not/tarih yok) + testler,
+  ilk açılış boş durumu.
+- 8: vite-plugin-pwa (manifest, ikonlar, precache), JSON yedek dışa/içe aktarma (Zod doğrulamalı, testli),
+  uçak modu ve 360–430 px kontrolü.
