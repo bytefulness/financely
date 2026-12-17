@@ -3,6 +3,9 @@ import { db } from "../../db";
 import { backupFileName, exportBackup, parseBackup, restoreBackup, type Backup } from "../../db/backup";
 import { shortDate } from "../../domain/format";
 import { ConfirmSheet } from "../../ui/ConfirmSheet";
+import { MAX_CUTOFF, periodOf } from "../../domain/cycle";
+import { monthName } from "../../domain/format";
+import { periodSpan, setCutoff, useCutoff } from "../../ui/cycle";
 import { canVibrate, useFeedbackPrefs } from "../../ui/feedback";
 import { DownloadIcon, UploadIcon } from "../../ui/icons";
 import { usePrivacy } from "../../ui/privacy";
@@ -114,6 +117,8 @@ export function SettingsPage() {
         </button>
       </Card>
 
+      <CutoffCard today={today} />
+
       <Card className="flex flex-col p-[18px] pt-2 pb-2">
         <SwitchRow
           title="Sesler"
@@ -179,5 +184,36 @@ function SwitchRow({ title, hint, on, onChange }: { title: string; hint: string;
         <span className={`absolute top-1 left-1 size-6 rounded-full bg-white shadow transition-transform ${on ? "translate-x-5" : ""}`} />
       </button>
     </div>
+  );
+}
+
+/** Hesap kesim günü: harcama ayı kredi kartı ekstresine göre sayılsın. */
+function CutoffCard({ today }: { today: string }) {
+  const cutoff = useCutoff();
+  const period = periodOf(today, cutoff);
+  const span = periodSpan(period, cutoff);
+  return (
+    <Card className="flex flex-col gap-2 p-[18px]">
+      <FieldLabel htmlFor="cutoff">Hesap kesim günü</FieldLabel>
+      <select
+        id="cutoff"
+        value={cutoff}
+        onChange={(e) => setCutoff(Number(e.target.value))}
+        className="h-12 appearance-none rounded-[18px] border border-line bg-surface bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2214%22 height=%2214%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%236E6A85%22 stroke-width=%222.2%22 stroke-linecap=%22round%22><path d=%22m6 9 6 6 6-6%22/></svg>')] bg-[right_16px_center] bg-no-repeat px-4 text-[16px] font-semibold outline-none focus:border-accent"
+      >
+        <option value={0}>Ay sonu (takvim ayı)</option>
+        {Array.from({ length: MAX_CUTOFF }, (_, i) => i + 1).map((d) => (
+          <option key={d} value={d}>
+            Her ayın {d}. günü
+          </option>
+        ))}
+      </select>
+      <span className="text-label leading-snug text-muted">
+        {span
+          ? `Harcama ve bütçe kart ekstresi gibi sayılır. Şu anki dönem: ${monthName(period)} (${span}).`
+          : "Harcama ve bütçe takvim ayına göre sayılır. Kredi kartı kesim gününü seçersen ekstre dönemine göre sayılır."}{" "}
+        Varlık ve getiri hesapları takvim ayında kalır.
+      </span>
+    </Card>
   );
 }

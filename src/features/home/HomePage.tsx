@@ -1,7 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import { useMemo, type ReactNode } from "react";
 import { useCategories, useExpensesBetween, useLedger, useRecentExpenses } from "../../db/queries";
-import { addMonths, firstDayOfMonth, toEpochDay } from "../../domain/dates";
+import { periodOf, periodRange } from "../../domain/cycle";
+import { addMonths, toEpochDay } from "../../domain/dates";
+import { useCutoff } from "../../ui/cycle";
 import { budgetRatio, monthlyBudget, monthToDate } from "../../domain/expenses";
 import { greeting, monthFrom, relativeDay } from "../../domain/format";
 import { installmentLabel } from "../../domain/installments";
@@ -194,16 +196,18 @@ function AmountOrSkeleton({ loading, children, className }: { loading: boolean; 
 function SpendCard({ today }: { today: string }) {
   const money = useMoney();
   const categories = useCategories();
-  const expenses = useExpensesBetween(firstDayOfMonth(addMonths(today.slice(0, 7), -1)), today);
+  const cutoff = useCutoff();
+  const period = periodOf(today, cutoff);
+  const expenses = useExpensesBetween(periodRange(addMonths(period, -1), cutoff).from, today);
   const loading = expenses === undefined || categories === undefined;
-  const mtd = monthToDate(expenses ?? [], today);
+  const mtd = monthToDate(expenses ?? [], today, cutoff);
   const budget = monthlyBudget(categories ?? []);
   const ratio = budgetRatio(mtd.current, budget);
   const left = budget !== null ? budget - mtd.current : null;
 
   return (
     <Link to="/harcamalar" search={{}} className="bank-card card-dark flex flex-col justify-between p-[18px]">
-      <CardTop title={`Harcama · ${MONTH_NAMES[Number(today.slice(5, 7)) - 1]}`} />
+      <CardTop title={`Harcama · ${MONTH_NAMES[Number(period.slice(5, 7)) - 1]}`} />
       <div className="flex items-center justify-between">
         <span className="card-chip" aria-hidden="true" />
         {mtd.change !== null && !loading && (

@@ -1,7 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { useCategories, useExpensesBetween, useFirstExpenseDay } from "../../db/queries";
-import { addMonths, firstDayOfMonth, lastDayOfMonth, monthOf, type MonthKey } from "../../domain/dates";
+import { periodOf, periodRange } from "../../domain/cycle";
+import { addMonths, type MonthKey } from "../../domain/dates";
+import { periodSpan, useCutoff } from "../../ui/cycle";
 import { budgetRatio, categoryTotals, monthlyBudget, totalOf, weeklyBuckets } from "../../domain/expenses";
 import { monthName, percentWithSuffix, relativeDay } from "../../domain/format";
 import type { Category, Expense } from "../../domain/schemas";
@@ -18,16 +20,19 @@ import { WeeklyChart } from "./WeeklyChart";
 export function ExpensesPage({ month, onMonthChange }: { month: MonthKey; onMonthChange: (m: MonthKey) => void }) {
   const today = useToday();
   const money = useMoney();
-  const thisMonth = monthOf(today);
+  const cutoff = useCutoff();
+  const thisMonth = periodOf(today, cutoff);
+  const range = periodRange(month, cutoff);
+  const span = periodSpan(month, cutoff);
   const categories = useCategories();
-  const expenses = useExpensesBetween(firstDayOfMonth(month), lastDayOfMonth(month));
+  const expenses = useExpensesBetween(range.from, range.to);
   const firstDay = useFirstExpenseDay();
 
   const catById = useMemo(() => new Map((categories ?? []).map((c) => [c.id, c])), [categories]);
   const total = totalOf(expenses ?? []);
   const budget = monthlyBudget(categories ?? []);
   const ratio = budgetRatio(total, budget);
-  const weeks = weeklyBuckets(expenses ?? [], month, today);
+  const weeks = weeklyBuckets(expenses ?? [], month, today, cutoff);
   const isCurrent = month === thisMonth;
 
   const rows = useMemo(() => {
@@ -39,7 +44,7 @@ export function ExpensesPage({ month, onMonthChange }: { month: MonthKey; onMont
   }, [expenses, catById]);
   const maxRow = rows[0]?.amount ?? 0;
 
-  const earliest = firstDay ? monthOf(firstDay) : thisMonth;
+  const earliest = firstDay ? periodOf(firstDay, cutoff) : thisMonth;
   const from = earliest < addMonths(thisMonth, -11) ? earliest : addMonths(thisMonth, -11);
 
   return (
@@ -52,7 +57,10 @@ export function ExpensesPage({ month, onMonthChange }: { month: MonthKey; onMont
       <section className="card-dark flex flex-col gap-3.5 rounded-[26px] p-5" aria-label={`${monthName(month)} toplamı`}>
         <div className="flex items-start justify-between gap-3">
           <div className="flex flex-col gap-1">
-            <span className="text-label opacity-75">{isCurrent ? "Bu ay toplam" : `${monthName(month)} toplam`}</span>
+            <span className="text-label opacity-75">
+              {isCurrent ? (cutoff ? "Bu dönem toplam" : "Bu ay toplam") : `${monthName(month)} toplam`}
+              {span && <span className="block text-[11px] opacity-90">{span}</span>}
+            </span>
             <span className="text-[32px] leading-none font-extrabold tracking-[-0.03em]">{money.tl(total)}</span>
           </div>
           <Link

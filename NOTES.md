@@ -48,6 +48,10 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
    alışveriş günü, sonrakiler izleyen ayların 1'i (ay içinde ileri tarihli kalmasın diye). Artık kuruş ilk taksite.
    Yalnızca ilk taksit "gelecek tarih" kuralına tabi. Plan bütün olarak düzenlenir/silinir (`replaceExpense`, `deleteExpense`).
    Son işlemler bugünden sonraki satırları göstermez.
+9. Hesap kesim dönemi: kesim günü c (1–28, `localStorage` `finans:cutoff`, 0 = takvim ayı). Dönem bitiş ayıyla
+   adlandırılır: "Ocak" = (14 Ara, 14 Oca] → 15 Ara–14 Oca (`domain/cycle.ts`: `periodRange`, `periodOf`). Harcama,
+   bütçe, haftalar, ay sonu raporu ve geçen dönemle kıyas buna göre; taksitlerin sonrakileri dönem başına (c+1) yazılır.
+   Varlık, getiri ve net varlık hesapları takvim ayında kalır (bakiye kuralları ay sonuna bağlı).
 
 ## Tasarımdan çıkarılanlar (kalan ekranlar)
 

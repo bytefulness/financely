@@ -21,6 +21,8 @@ describe("taksit tarihleri", () => {
   it("ilki alışveriş günü, sonrakiler izleyen ayların 1'i; yıl geçişi dahil", () => {
     expect(installmentDates("2026-11-20", 4)).toEqual(["2026-11-20", "2026-12-01", "2027-01-01", "2027-02-01"]);
     expect(installmentDates("2026-12-17", 1)).toEqual(["2026-12-17"]);
+    // Kesim 14: 17 Ara Ocak dönemindedir; sonrakiler Şubat, Mart dönemlerinin başı (15 Oca, 15 Şub).
+    expect(installmentDates("2026-12-17", 3, 14)).toEqual(["2026-12-17", "2027-01-15", "2027-02-15"]);
   });
   it("etiket", () => {
     expect(installmentLabel({ index: 2, count: 6 })).toBe("Taksit 2/6");

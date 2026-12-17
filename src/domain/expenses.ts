@@ -1,4 +1,5 @@
-import { addMonths, daysInMonth, firstDayOfMonth, lastDayOfMonth, monthOf, type Day, type MonthKey } from "./dates";
+import { CALENDAR, periodOf, periodRange, type Cutoff } from "./cycle";
+import { addDays, addMonths, daysBetween, monthOf, type Day, type MonthKey } from "./dates";
 import type { Kurus } from "./money";
 import type { Category, Expense } from "./schemas";
 
@@ -50,19 +51,12 @@ export function changeRatio(current: Kurus, previous: Kurus): number | null {
 export type WeekStatus = "past" | "current" | "future";
 export type WeekBucket = { index: number; label: string; from: Day; to: Day; total: Kurus; status: WeekStatus };
 
-/** Ayın 1–7, 8–14, 15–21, 22–son günleri. Devam eden hafta "current". */
-export function weeklyBuckets(expenses: readonly ExpenseLike[], month: MonthKey, today: Day): WeekBucket[] {
-  const last = daysInMonth(month);
-  const ranges: [number, number][] = [
-    [1, 7],
-    [8, 14],
-    [15, 21],
-    [22, last],
-  ];
-  const day = (n: number) => `${month}-${String(n).padStart(2, "0")}`;
-  return ranges.map(([a, b], i) => {
-    const from = day(a);
-    const to = day(b);
+/** Dönemin 1–7, 8–14, 15–21 ve 22–son günleri (takvim ayında ayın günleri). Devam eden hafta "current". */
+export function weeklyBuckets(expenses: readonly ExpenseLike[], period: MonthKey, today: Day, cutoff: Cutoff = CALENDAR): WeekBucket[] {
+  const range = periodRange(period, cutoff);
+  const starts = [0, 7, 14, 21].map((n) => addDays(range.from, n));
+  return starts.map((from, i) => {
+    const to = i < 3 ? addDays(starts[i + 1]!, -1) : range.to;
     const status: WeekStatus = today > to ? "past" : today >= from ? "current" : "future";
     let total = 0;
     for (const e of expenses) if (e.date >= from && e.date <= to) total += e.amount;
@@ -70,29 +64,33 @@ export function weeklyBuckets(expenses: readonly ExpenseLike[], month: MonthKey,
   });
 }
 
-/** Ayın tamamı geçti mi? Ay sonu raporu ve "bu ay" dili için. */
-export function isMonthClosed(month: MonthKey, today: Day): boolean {
-  return today > lastDayOfMonth(month);
+/** Dönemin tamamı geçti mi? Ay sonu raporu ve "bu ay" dili için. */
+export function isMonthClosed(period: MonthKey, today: Day, cutoff: Cutoff = CALENDAR): boolean {
+  return today > periodRange(period, cutoff).to;
 }
 
-export function isFutureMonth(month: MonthKey, today: Day): boolean {
-  return firstDayOfMonth(month) > today;
+export function isFutureMonth(period: MonthKey, today: Day, cutoff: Cutoff = CALENDAR): boolean {
+  return periodRange(period, cutoff).from > today;
 }
 
 /**
- * Ay başından bugüne harcama ile önceki ayın aynı günlerinin (1…bugünün günü, o ayın
- * son gününe kırpılır) karşılaştırması. Ay ortasında tam ayla kıyas yanıltıcı olurdu.
+ * Dönem başından bugüne harcama ile önceki dönemin aynı sayıdaki ilk günlerinin
+ * karşılaştırması (önceki dönemin son gününe kırpılır). Dönem ortasında tam dönemle
+ * kıyas yanıltıcı olurdu. Takvim ayında "1…bugünün günü" demektir.
  */
-export function monthToDate(expenses: readonly ExpenseLike[], today: Day) {
-  const month = monthOf(today);
+export function monthToDate(expenses: readonly ExpenseLike[], today: Day, cutoff: Cutoff = CALENDAR) {
+  const month = periodOf(today, cutoff);
   const prev = addMonths(month, -1);
-  const dayNo = Math.min(Number(today.slice(8, 10)), daysInMonth(prev));
-  const prevTo = `${prev}-${String(dayNo).padStart(2, "0")}`;
+  const cur = periodRange(month, cutoff);
+  const before = periodRange(prev, cutoff);
+  const elapsed = daysBetween(cur.from, today);
+  const shifted = addDays(before.from, elapsed);
+  const prevTo = shifted < before.to ? shifted : before.to;
   let current = 0;
   let previous = 0;
   for (const e of expenses) {
-    if (e.date >= firstDayOfMonth(month) && e.date <= today) current += e.amount;
-    else if (e.date >= firstDayOfMonth(prev) && e.date <= prevTo) previous += e.amount;
+    if (e.date >= cur.from && e.date <= today) current += e.amount;
+    else if (e.date >= before.from && e.date <= prevTo) previous += e.amount;
   }
   return { month, prev, current, previous, change: changeRatio(current, previous) };
 }
@@ -108,16 +106,16 @@ export function projectWeeks(weeks: readonly WeekBucket[], today: Day): (WeekBuc
   for (const w of weeks) {
     if (w.status === "past") {
       spent += w.total;
-      days += Number(w.to.slice(8)) - Number(w.from.slice(8)) + 1;
+      days += daysBetween(w.from, w.to) + 1;
     } else if (w.status === "current") {
       spent += w.total;
-      days += Number(today.slice(8)) - Number(w.from.slice(8)) + 1;
+      days += daysBetween(w.from, today) + 1;
     }
   }
   const daily = current && days > 0 ? spent / days : 0;
   return weeks.map((w) => {
     if (w.status !== "future" || !current) return { ...w, value: w.total, projected: false };
-    const len = Number(w.to.slice(8)) - Number(w.from.slice(8)) + 1;
+    const len = daysBetween(w.from, w.to) + 1;
     return { ...w, value: Math.round(daily * len), projected: true };
   });
 }
