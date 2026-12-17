@@ -12,7 +12,7 @@ export function Card({
   children,
   as: As = "section",
   ...rest
-}: HTMLAttributes<HTMLElement> & { as?: "section" | "div" | "article" }) {
+}: HTMLAttributes<HTMLElement> & { as?: "section" | "div" | "article" | "figure" }) {
   return (
     <As className={cx("rounded-card bg-surface shadow-soft", className)} {...rest}>
       {children}

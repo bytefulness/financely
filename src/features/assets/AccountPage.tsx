@@ -53,7 +53,7 @@ export function AccountPage() {
   }
   for (const s of ledger.snapshots.filter((x) => x.accountId === PROFIT_ACCOUNT_ID)) {
     const p = periodByEnd.get(s.date);
-    rows.push({ id: s.id, kind: "snap", date: s.date, title: "Bakiye girişi", sub: p ? `dönem getirisi ${money.delta(p.profit)}` : "", amount: s.balance, isSnapshot: true });
+    rows.push({ id: s.id, kind: "snap", date: s.date, title: "Bakiye girişi", sub: p ? `dönem getirisi ${money.delta(p.profit, { decimals: 0 })}` : "", amount: s.balance, isSnapshot: true });
   }
   rows.sort((a, b) => (a.date === b.date ? (a.isSnapshot ? -1 : 1) : a.date < b.date ? 1 : -1));
 
@@ -92,7 +92,7 @@ export function AccountPage() {
             [
               ["Yatırılan", month ? money.tl(month.deposited) : "—"],
               ["Çekilen", month ? money.tl(-month.withdrawn) : "—"],
-              ["Kâr payı", month && account.annualRate !== null ? money.delta(month.profit) : "—"],
+              ["Kâr payı", month && account.annualRate !== null ? money.delta(month.profit, { decimals: 0 }) : "—"],
             ] as const
           ).map(([k, v]) => (
             <div key={k} className="flex flex-col gap-0.5 rounded-[16px] border border-white/15 bg-white/10 px-3 py-2.5">

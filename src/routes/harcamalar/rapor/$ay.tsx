@@ -1,6 +1,6 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { isMonthKey } from "../../../domain/dates";
-import { PageStub } from "../../../ui/PageStub";
+import { ReportPage } from "../../../features/report/ReportPage";
 
 export const Route = createFileRoute("/harcamalar/rapor/$ay")({
   beforeLoad: ({ params }) => {
@@ -11,5 +11,5 @@ export const Route = createFileRoute("/harcamalar/rapor/$ay")({
 
 function Report() {
   const { ay } = Route.useParams();
-  return <PageStub title={`Ay sonu raporu · ${ay}`} step={7} />;
+  return <ReportPage month={ay} />;
 }

@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AyarlarRouteImport } from './routes/ayarlar'
 import { Route as HarcamalarIndexRouteImport } from './routes/harcamalar/index'
 import { Route as HarcamalarKategorilerRouteImport } from './routes/harcamalar/kategoriler'
 import { Route as VarliklarIndexRouteImport } from './routes/varliklar/index'
@@ -20,6 +21,11 @@ import { Route as HarcamalarRaporAyRouteImport } from './routes/harcamalar/rapor
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AyarlarRoute = AyarlarRouteImport.update({
+  id: '/ayarlar',
+  path: '/ayarlar',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HarcamalarIndexRoute = HarcamalarIndexRouteImport.update({
@@ -55,6 +61,7 @@ const HarcamalarRaporAyRoute = HarcamalarRaporAyRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/ayarlar': typeof AyarlarRoute
   '/harcamalar/kategoriler': typeof HarcamalarKategorilerRoute
   '/varliklar/hesap': typeof VarliklarHesapRoute
   '/varliklar/ozet': typeof VarliklarOzetRoute
@@ -64,6 +71,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/ayarlar': typeof AyarlarRoute
   '/harcamalar/kategoriler': typeof HarcamalarKategorilerRoute
   '/varliklar/hesap': typeof VarliklarHesapRoute
   '/varliklar/ozet': typeof VarliklarOzetRoute
@@ -74,6 +82,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/ayarlar': typeof AyarlarRoute
   '/harcamalar/kategoriler': typeof HarcamalarKategorilerRoute
   '/varliklar/hesap': typeof VarliklarHesapRoute
   '/varliklar/ozet': typeof VarliklarOzetRoute
@@ -85,6 +94,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/ayarlar'
     | '/harcamalar/kategoriler'
     | '/varliklar/hesap'
     | '/varliklar/ozet'
@@ -94,6 +104,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/ayarlar'
     | '/harcamalar/kategoriler'
     | '/varliklar/hesap'
     | '/varliklar/ozet'
@@ -103,6 +114,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/ayarlar'
     | '/harcamalar/kategoriler'
     | '/varliklar/hesap'
     | '/varliklar/ozet'
@@ -113,6 +125,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AyarlarRoute: typeof AyarlarRoute
   HarcamalarKategorilerRoute: typeof HarcamalarKategorilerRoute
   VarliklarHesapRoute: typeof VarliklarHesapRoute
   VarliklarOzetRoute: typeof VarliklarOzetRoute
@@ -128,6 +141,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ayarlar': {
+      id: '/ayarlar'
+      path: '/ayarlar'
+      fullPath: '/ayarlar'
+      preLoaderRoute: typeof AyarlarRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/harcamalar/': {
@@ -177,6 +197,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AyarlarRoute: AyarlarRoute,
   HarcamalarKategorilerRoute: HarcamalarKategorilerRoute,
   VarliklarHesapRoute: VarliklarHesapRoute,
   VarliklarOzetRoute: VarliklarOzetRoute,

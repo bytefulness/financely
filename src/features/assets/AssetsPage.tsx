@@ -53,7 +53,7 @@ export function AssetsPage() {
             </span>
             <span className="text-label opacity-90">
               {account.month && account.annualRate !== null
-                ? `bu ay ≈ ${money.delta(account.month.profit)} kâr payı`
+                ? `bu ay ≈ ${money.delta(account.month.profit, { decimals: 0 })} kâr payı`
                 : account.hasSnapshot
                   ? "Oran için ikinci bakiye girişi gerekir"
                   : "Başlamak için bakiyeni gir"}
@@ -89,7 +89,7 @@ export function AssetsPage() {
         <button type="button" onClick={() => sheets.openGold("buy")} className="flex min-w-0 flex-1 flex-col gap-0.5 text-left">
           <span className="text-body font-bold">Altın · {money.hidden ? "•• g" : formatGrams(gold.position.grams)}</span>
           <span className="text-label text-muted">
-            {gold.price ? `Gram ${money.tl(gold.price.pricePerGram)} · ${shortDate(gold.price.date, today)}` : "Fiyat girilmedi"}
+            {gold.price ? `Gram ${money.tl(gold.price.pricePerGram)} · ${shortDate(gold.price.date, today)}` : gold.valuedAtCost ? "Fiyat girilmedi · maliyetten" : "Fiyat girilmedi"}
           </span>
         </button>
         <div className="flex flex-col items-end gap-1">

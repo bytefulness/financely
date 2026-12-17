@@ -15,9 +15,9 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
 | 2 Domain + testler | ✓ |
 | 3 Veri katmanı (Dexie, repo, seed) | ✓ |
 | 4 Harcama akışı | ✓ |
-| 5 Varlık akışı | tamam |
-| 6 Kumbaralar | tamam |
-| 7 Ana ekran, ay sonu raporu, Claude özeti | — |
+| 5 Varlık akışı | ✓ |
+| 6 Kumbaralar | ✓ |
+| 7 Ana ekran, ay sonu raporu, Claude özeti | ✓ |
 | 8 PWA, JSON yedek | — |
 
 ## Kurallar
@@ -87,12 +87,12 @@ mor net varlık kartı (göz düğmesi, tutar 40/800, "+₺6.120 bu ay · ≈ bu
 (Tasarruf oranı, Varlık değişimi); "Son 6 ay" çubuklar (son ay gradyan `#8B6BFF→#5532EE`, diğerleri `#EEEAFB`,
 "ort. ₺X"); "Öne çıkanlar" 3 satır (en çok artan/azalan kategori, yeni kategori); "Claude için özeti kopyala".
 Tasarruf oranı = ay içi net yatırım ÷ (net yatırım + harcama); net yatırım = yatırılan − çekilen, ≤ 0 ise %0.
-Varlık değişimi = ay sonu − ay başı net varlık.
+Varlık değişimi = ay sonu − ay başı net varlık. O güne kadar gram fiyatı yoksa altın maliyetinden sayılır.
+Tahmini bakiye tam liraya yuvarlanır. Ana ekrandaki "Kasım'dan ±%" önceki ayın aynı günleriyle kıyastır
+(`monthToDate`). İsim `/ayarlar`'da, yalnızca localStorage'da (`finans:name`). Claude özetinde kumbaralar
+numarayla anılır, not ve gün tarihi yoktur (testli).
 
 ## Kalan işler
 
-- 7: ana ekran, ay sonu raporu, `domain/summary.ts` (Claude özeti: ay, toplam, fark, kategori toplamları,
-  aylık kâr payı, gerçekleşen yıllık, altın gram ve değer, kumbara ilerlemeleri; isim/not/tarih yok) + testler,
-  ilk açılış boş durumu.
 - 8: vite-plugin-pwa (manifest, ikonlar, precache), JSON yedek dışa/içe aktarma (Zod doğrulamalı, testli),
   uçak modu ve 360–430 px kontrolü.

@@ -6,6 +6,7 @@ import {
   inMonth,
   isMonthClosed,
   monthlyBudget,
+  monthToDate,
   totalOf,
   weeklyBuckets,
 } from "./expenses";
@@ -114,5 +115,21 @@ describe("biçim", () => {
       "%9'u",
       "%0'ı",
     ]);
+  });
+});
+
+describe("ay başından bugüne", () => {
+  const e = (date: string, amount: number) => ({ date, amount, categoryId: "x" });
+  it("önceki ayın aynı günleriyle kıyaslar", () => {
+    const r = monthToDate([e("2026-11-03", 100), e("2026-11-17", 50), e("2026-11-18", 999), e("2026-12-01", 120), e("2026-12-17", 60), e("2026-12-18", 5)], "2026-12-17");
+    expect(r).toMatchObject({ month: "2026-12", prev: "2026-11", current: 180, previous: 150 });
+    expect(r.change).toBeCloseTo(0.2, 10);
+  });
+  it("kısa önceki ayda son güne kırpar (31 Mart → 28 Şubat)", () => {
+    const r = monthToDate([e("2027-02-28", 10), e("2027-03-31", 20)], "2027-03-31");
+    expect(r).toMatchObject({ current: 20, previous: 10 });
+  });
+  it("önceki ay boşsa oran yok", () => {
+    expect(monthToDate([e("2026-12-01", 1)], "2026-12-17").change).toBeNull();
   });
 });

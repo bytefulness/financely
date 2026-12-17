@@ -49,7 +49,13 @@ export function accountView(l: LedgerData, accountId: string, today: Day): Accou
     snaps.filter((s) => s.date <= today),
     flows,
   );
-  const balance = estimate.status === "empty" ? flows.reduce((s, f) => s + f.amount, 0) : estimate.balance;
+  // Tahmin kuruş hassasiyetinde değildir: tam liraya yuvarlanır.
+  const balance =
+    estimate.status === "empty"
+      ? flows.reduce((s, f) => s + f.amount, 0)
+      : estimate.status === "estimated"
+        ? Math.round(estimate.balance / 100) * 100
+        : estimate.balance;
 
   const thisMonth = monthOf(today);
   const series: SeriesPoint[] = [];
@@ -76,7 +82,9 @@ export function accountView(l: LedgerData, accountId: string, today: Day): Accou
 export type GoldView = {
   position: GoldPosition;
   price: GoldPrice | null;
+  /** Gram fiyatı yoksa maliyet üzerinden (valuedAtCost). */
   value: Kurus;
+  valuedAtCost: boolean;
   unrealized: Kurus | null;
   monthChange: number | null;
   /** Son 8 fiyat girişi, eskiden yeniye. */
@@ -93,7 +101,8 @@ export function goldView(l: LedgerData, today: Day): GoldView {
   return {
     position,
     price,
-    value: price ? goldValue(position.grams, price.pricePerGram) : 0,
+    value: price ? goldValue(position.grams, price.pricePerGram) : position.costBasis,
+    valuedAtCost: !price && position.grams > 0,
     unrealized: price ? unrealizedProfit(position, price.pricePerGram) : null,
     monthChange: monthPriceChange(l.goldPrices, monthOf(today), today),
     priceSeries,

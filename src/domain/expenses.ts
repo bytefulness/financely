@@ -1,4 +1,4 @@
-import { daysInMonth, firstDayOfMonth, lastDayOfMonth, monthOf, type Day, type MonthKey } from "./dates";
+import { addMonths, daysInMonth, firstDayOfMonth, lastDayOfMonth, monthOf, type Day, type MonthKey } from "./dates";
 import type { Kurus } from "./money";
 import type { Category, Expense } from "./schemas";
 
@@ -77,4 +77,22 @@ export function isMonthClosed(month: MonthKey, today: Day): boolean {
 
 export function isFutureMonth(month: MonthKey, today: Day): boolean {
   return firstDayOfMonth(month) > today;
+}
+
+/**
+ * Ay başından bugüne harcama ile önceki ayın aynı günlerinin (1…bugünün günü, o ayın
+ * son gününe kırpılır) karşılaştırması. Ay ortasında tam ayla kıyas yanıltıcı olurdu.
+ */
+export function monthToDate(expenses: readonly ExpenseLike[], today: Day) {
+  const month = monthOf(today);
+  const prev = addMonths(month, -1);
+  const dayNo = Math.min(Number(today.slice(8, 10)), daysInMonth(prev));
+  const prevTo = `${prev}-${String(dayNo).padStart(2, "0")}`;
+  let current = 0;
+  let previous = 0;
+  for (const e of expenses) {
+    if (e.date >= firstDayOfMonth(month) && e.date <= today) current += e.amount;
+    else if (e.date >= firstDayOfMonth(prev) && e.date <= prevTo) previous += e.amount;
+  }
+  return { month, prev, current, previous, change: changeRatio(current, previous) };
 }

@@ -47,7 +47,7 @@ export function useMoney() {
     hidden,
     tl: (k: Kurus, opts?: FormatTLOptions) => (hidden ? MASKED_AMOUNT : formatTL(k, opts)),
     /** İşaretli küçük farklar ("+₺6.120", "+%8,5") gizlide kısa maske. */
-    delta: (k: Kurus) => (hidden ? MASK_SHORT : formatTL(k, { sign: "always" })),
+    delta: (k: Kurus, opts?: FormatTLOptions) => (hidden ? MASK_SHORT : formatTL(k, { ...opts, sign: "always" })),
     pct: (r: number, opts?: Parameters<typeof formatPercent>[1]) => (hidden ? MASK_SHORT : formatPercent(r, opts)),
     mask: (text: string) => (hidden ? MASK_SHORT : text),
   };

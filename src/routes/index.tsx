@@ -1,6 +1,4 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { PageStub } from "../ui/PageStub";
+import { HomePage } from "../features/home/HomePage";
 
-export const Route = createFileRoute("/")({
-  component: () => <PageStub title="Ana ekran" step={7} />,
-});
+export const Route = createFileRoute("/")({ component: HomePage });
