@@ -68,6 +68,13 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
    kilitleyen tek transaction'da yürür, Dexie kancaları değişen satırların önceki/sonraki halini tutar. Bildirimdeki
    "Geri al" (6 sn) satırları önceki haline döndürür; arada satır değiştiyse hiçbir şeye dokunmadan reddeder. Yedekten
    geri yükleme geri alınamaz (onay soruluyor). Yeni bir yazma eklerken `repo.x()`'i doğrudan değil `undoable` ile çağır.
+13. Kumbara ekranı: "Para ekle / Para çıkar" (hesapta para hareketi yok, yalnızca ayırma). Ayrılmamış para yoksa
+   "Para yatır ve bu kumbaraya ekle / Bakiye gir" yönlendirmesi. Bütün kayıtlar silinebilir: elle kayıt `deleteAllocation`
+   (kumbara eksiye düşecekse ya da kumbaralar bakiyeyi aşacaksa red); yatırma/çekime bağlı kayıt onayla hareketle birlikte
+   silinir. Arşivdeki kumbara "Geri getir" ile boş döner (`unarchivePot`). Altın alım/satım ve fiyat girişleri Varlık
+   detayında "Altın kayıtları"ndan silinir; aktarıma bağlı olan aktarımla birlikte. Ayrılmamış tutar kuruş hassasiyetindeki
+   tahminden hesaplanır ve tahminde aşağı yuvarlanır (ekranda görünenin tamamı ayrılabilsin). Açık sheet sayfanın kalanını
+   inert yaptığından her sheet kendi Toaster'ını çizer; bildirim en üstteki sheet'te görünür.
 
 ## Tasarımdan çıkarılanlar (kalan ekranlar)
 

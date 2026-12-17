@@ -136,7 +136,12 @@ export function assetsView(l: LedgerData, accountId: string, today: Day) {
   const account = accountView(l, accountId, today);
   const gold = goldView(l, today);
   const worth: NetWorth = netWorth(account.balance, gold.value);
-  return { account, gold, worth, ...potsView(l, accountId, account.balance, today) };
+  // Kumbara kuralı repo'da kuruş hassasiyetindeki tahminle denetlenir; ayrılmamış tutar da ondan
+  // hesaplanır ve tahminde tam liraya AŞAĞI yuvarlanır: ekranda görünenin tamamı her zaman ayrılabilir.
+  const estimated = account.estimate.status === "estimated";
+  const exact = account.estimate.status === "estimated" ? account.estimate.balance : account.balance;
+  const pots = potsView(l, accountId, exact, today);
+  return { account, gold, worth, ...pots, unallocated: estimated ? Math.floor(pots.unallocated / 100) * 100 : pots.unallocated };
 }
 
 export type AssetsView = ReturnType<typeof assetsView>;

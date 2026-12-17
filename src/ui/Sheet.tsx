@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { CloseIcon } from "./icons";
+import { Toaster } from "./Toast";
 
 /**
  * Alttan açılan sayfa. Yerel <dialog> kullanır: odak tuzağı, Esc ile kapanma
@@ -68,6 +69,7 @@ export function Sheet({
             </button>
           </header>
           {children}
+          <Toaster placement="sheet" />
         </div>
       )}
     </dialog>
