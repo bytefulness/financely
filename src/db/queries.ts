@@ -39,6 +39,11 @@ export function useRecentExpenses(limit: number, today: Day) {
   );
 }
 
+/** Düzenli ödemeler, ada göre. */
+export function useRecurring() {
+  return useCachedLiveQuery("recurring", async () => (await db.recurring.toArray()).sort((a, b) => a.name.localeCompare(b.name, "tr")), []);
+}
+
 export function useFirstExpenseDay() {
   return useCachedLiveQuery("firstExpenseDay", async () => (await db.expenses.orderBy("date").first())?.date ?? null, []);
 }

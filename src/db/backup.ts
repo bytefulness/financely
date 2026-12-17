@@ -3,7 +3,7 @@ import { accountView } from "../domain/assets";
 import type { Day } from "../domain/dates";
 import { findOversell } from "../domain/gold";
 import { checkPots } from "../domain/pots";
-import { Account, BalanceSnapshot, Category, Expense, GoldPrice, GoldTrade, Movement, Pot, PotAllocation } from "../domain/schemas";
+import { Account, BalanceSnapshot, Category, Expense, GoldPrice, GoldTrade, Movement, Pot, PotAllocation, Recurring } from "../domain/schemas";
 import type { FinansDB } from "./db";
 import { GOLD_ACCOUNT_ID, OTHER_CATEGORY_ID, PROFIT_ACCOUNT_ID } from "./seed";
 
@@ -26,6 +26,8 @@ const Data = z.object({
   goldPrices: z.array(GoldPrice),
   pots: z.array(Pot),
   potAllocations: z.array(PotAllocation),
+  /** Sonradan eklendi; eski yedeklerde yok. */
+  recurring: z.array(Recurring).default([]),
 });
 export type BackupData = z.infer<typeof Data>;
 
@@ -37,7 +39,7 @@ export const Backup = z.object({
 });
 export type Backup = z.infer<typeof Backup>;
 
-const TABLES = ["categories", "expenses", "accounts", "snapshots", "movements", "goldTrades", "goldPrices", "pots", "potAllocations"] as const;
+const TABLES = ["categories", "expenses", "accounts", "snapshots", "movements", "goldTrades", "goldPrices", "pots", "potAllocations", "recurring"] as const;
 type Table = (typeof TABLES)[number];
 const TABLE_LABEL: Record<Table, string> = {
   categories: "kategori",
@@ -49,6 +51,7 @@ const TABLE_LABEL: Record<Table, string> = {
   goldPrices: "altın fiyatı",
   pots: "kumbara",
   potAllocations: "kumbara kaydı",
+  recurring: "düzenli ödeme",
 };
 
 export async function exportBackup(db: FinansDB, now: Date = new Date()): Promise<Backup> {
@@ -112,6 +115,7 @@ export function checkIntegrity(d: BackupData, today: Day): string | null {
   const movements = new Set(d.movements.map((m) => m.id));
 
   if (d.expenses.some((e) => !categories.has(e.categoryId))) return "Bir harcamanın kategorisi yedekte yok.";
+  if (d.recurring.some((r) => !categories.has(r.categoryId))) return "Bir düzenli ödemenin kategorisi yedekte yok.";
   if (d.snapshots.some((s) => !accounts.has(s.accountId))) return "Bir bakiye girişinin hesabı yedekte yok.";
   if (d.pots.some((p) => !accounts.has(p.accountId))) return "Bir kumbaranın hesabı yedekte yok.";
   for (const m of d.movements) {

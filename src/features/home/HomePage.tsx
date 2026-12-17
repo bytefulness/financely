@@ -17,6 +17,7 @@ import { useToday } from "../../ui/useToday";
 import { useAssetSheets } from "../assets/AssetSheets";
 import { useAssets } from "../assets/parts";
 import { useQuickAdd } from "../quick-add/QuickAdd";
+import { PendingPayments } from "../recurring/PendingPayments";
 
 const WEEKDAYS = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
 const MONTHS = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
@@ -101,6 +102,8 @@ export function HomePage() {
           { id: "worth", label: "Net varlık", content: <WorthCard /> },
         ]}
       />
+
+      <PendingPayments today={today} />
 
       {firstRun ? (
         <Card className="flex flex-col gap-3 p-5">

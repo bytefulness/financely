@@ -52,6 +52,12 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
    adlandırılır: "Ocak" = (14 Ara, 14 Oca] → 15 Ara–14 Oca (`domain/cycle.ts`: `periodRange`, `periodOf`). Harcama,
    bütçe, haftalar, ay sonu raporu ve geçen dönemle kıyas buna göre; taksitlerin sonrakileri dönem başına (c+1) yazılır.
    Varlık, getiri ve net varlık hesapları takvim ayında kalır (bakiye kuralları ay sonuna bağlı).
+10. Düzenli ödemeler (`recurring` tablosu, Dexie sürüm 2): saklanan tek durum `lastMonth` (en son eklenen/atlanan ay);
+   bekleyenler `domain/recurring.ts` ile hesaplanır, aylar sırayla işlenir (`recurringOrder`). Vade günü kısa ayda ayın son
+   günü. Yeni ödemenin bu ayki vadesi geçtiyse gelecek aydan başlar (elle girilmiş ödeme iki kez sayılmasın). "Sormadan ekle"
+   açıksa açılışta ve uygulamaya dönüşte eklenir, değilse ana ekranda "Bekleyen ödemeler"de onay bekler (tutar o ay için
+   değiştirilebilir). Harcamada `recurringId` ve not = ödeme adı. Ödeme silinince eklenmiş harcamalar kalır; kategorisi
+   silinirse "Diğer"e geçer. Yedekte `recurring` isteğe bağlı (eski yedekler açılır).
 
 ## Tasarımdan çıkarılanlar (kalan ekranlar)
 

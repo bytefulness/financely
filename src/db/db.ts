@@ -9,6 +9,7 @@ import type {
   Movement,
   Pot,
   PotAllocation,
+  Recurring,
 } from "../domain/schemas";
 import { seed } from "./seed";
 
@@ -24,6 +25,7 @@ export class FinansDB extends Dexie {
   goldPrices!: EntityTable<GoldPrice, "id">;
   pots!: EntityTable<Pot, "id">;
   potAllocations!: EntityTable<PotAllocation, "id">;
+  recurring!: EntityTable<Recurring, "id">;
 
   constructor(name: string = DB_NAME) {
     super(name);
@@ -40,6 +42,8 @@ export class FinansDB extends Dexie {
       pots: "id, accountId",
       potAllocations: "id, potId, date, movementId",
     });
+    // 2: düzenli ödemeler.
+    this.version(2).stores({ recurring: "id" });
 
     // Yalnızca veritabanı ilk kez oluşturulduğunda çalışır.
     this.on("populate", (tx) => seed(tx));

@@ -39,6 +39,7 @@ async function fill() {
   await repo.transferToGold({ date: "2026-12-06", grams: 2, pricePerGram: TL(3_000) });
   await repo.setGoldPrice({ date: "2026-12-10", pricePerGram: TL(3_100) });
   await repo.allocate({ potId: pot.id, date: "2026-12-11", amount: TL(1_000) });
+  await repo.addRecurring({ name: "Kira", amount: TL(20_000), categoryId: OTHER_CATEGORY_ID, day: 5, auto: false });
 }
 
 const roundTrip = (b: Backup) => JSON.parse(JSON.stringify(b)) as unknown;
@@ -52,7 +53,7 @@ describe("yedek", () => {
     const parsed = parseBackup(JSON.stringify(backup), TODAY);
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
-    expect(parsed.counts).toMatchObject({ expenses: 1, snapshots: 1, movements: 2, goldTrades: 1, goldPrices: 2, pots: 1, potAllocations: 2, categories: 8, accounts: 2 });
+    expect(parsed.counts).toMatchObject({ expenses: 1, snapshots: 1, movements: 2, goldTrades: 1, goldPrices: 2, pots: 1, potAllocations: 2, recurring: 1, categories: 8, accounts: 2 });
 
     const other = await freshDb();
     await other.expenses.add({ id: crypto.randomUUID(), date: "2026-01-01", amount: 1, categoryId: OTHER_CATEGORY_ID, source: "manual" });
@@ -117,5 +118,17 @@ describe("yedek", () => {
     expect(await db.expenses.count()).toBe(0);
     expect(await db.pots.count()).toBe(0);
     expect(await db.categories.count()).toBe(8);
+  });
+
+  it("düzenli ödemelerden önce alınmış yedek açılır; kategorisi olmayan ödeme reddedilir", async () => {
+    await fill();
+    const backup = roundTrip(await exportBackup(db)) as { data: Record<string, unknown[]> };
+    const old = structuredClone(backup);
+    delete old.data.recurring;
+    const parsed = parseBackup(old, TODAY);
+    expect(parsed).toMatchObject({ ok: true, counts: { recurring: 0 } });
+
+    (backup.data.recurring![0] as { categoryId: string }).categoryId = crypto.randomUUID();
+    expect(parseBackup(backup, TODAY)).toMatchObject({ ok: false, error: expect.stringContaining("düzenli ödeme") });
   });
 });
