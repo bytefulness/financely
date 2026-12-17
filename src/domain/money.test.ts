@@ -94,8 +94,18 @@ describe("groupAmountInput", () => {
     [",5", "0,5"],
     ["₺ 2 500", "2.500"],
     ["007", "7"],
+    ["20000", "20.000"],
+    ["200000", "200.000"],
   ])("%s → %s", (input, expected) => {
     expect(groupAmountInput(input)).toBe(expected);
+  });
+
+  it("kayıtlı tutarın düzenleme metni olduğu gibi kalır", () => {
+    for (const k of [2_000_000, 20_000_000, 123_456, 5, 99_999_999_900]) {
+      const text = formatTL(k).slice(1);
+      expect(groupAmountInput(text)).toBe(text);
+      expect(parseTL(groupAmountInput(text))).toBe(k);
+    }
   });
 
   it("silerken nokta ondalığa dönmez", () => {
