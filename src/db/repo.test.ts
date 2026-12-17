@@ -247,9 +247,21 @@ describe("kumbaralar", () => {
     await expect(repo.allocate({ potId: tatil, date: TODAY, amount: TL(-12_001) })).rejects.toBeInstanceOf(PotInvariantError);
   });
 
-  it("bakiyeyi kumbaraların altına indiren bakiye girişi reddedilir", async () => {
-    await expect(repo.setBalance({ date: TODAY, balance: TL(36_999) })).rejects.toBeInstanceOf(PotInvariantError);
+  it("bakiyeyi kumbaraların altına indiren giriş, kumbaralardan düşülecek kısmı sorar", async () => {
+    expect((await repo.previewBalance({ date: TODAY, balance: TL(30_000) })).shortfall).toBe(TL(7_000));
+    await rejects(repo.setBalance({ date: TODAY, balance: TL(30_000) }), "needsPotSelection");
+    await rejects(repo.setBalance({ date: TODAY, balance: TL(30_000), potDraws: [{ potId: tatil, amount: TL(1_000) }] }), "invalidPotSplit");
     expect(await db.snapshots.count()).toBe(1);
+
+    await repo.setBalance({ date: TODAY, balance: TL(30_000), potDraws: [{ potId: araba, amount: TL(7_000) }] });
+    expect(await pots()).toEqual({ tatil: TL(12_000), araba: TL(18_000) });
+    expect(await db.snapshots.count()).toBe(2);
+  });
+
+  it("kumbaralara yeten bakiye girişi kumbaralara dokunmaz", async () => {
+    expect((await repo.previewBalance({ date: TODAY, balance: TL(37_000) })).shortfall).toBe(0);
+    await repo.setBalance({ date: TODAY, balance: TL(37_000) });
+    expect(await pots()).toEqual({ tatil: TL(12_000), araba: TL(25_000) });
   });
 
   it("kumbaralı yatırma aynı transaction'da kumbaraya ayırır", async () => {
@@ -288,6 +300,13 @@ describe("kumbaralar", () => {
     expect(await pots()).toEqual({ tatil: TL(10_000), araba: TL(20_000) });
     expect(await db.potAllocations.where("movementId").equals(m.id).count()).toBe(2);
     expect(await profitBalance()).toBe(TL(30_000));
+  });
+
+  it("açıkça kumbaradan çekim: tutarın tamamı o kumbaradan düşülür", async () => {
+    const m = await repo.withdraw({ date: TODAY, amount: TL(5_000), fromPotId: tatil });
+    expect(m).toMatchObject({ type: "withdraw", potId: tatil });
+    expect(await pots()).toEqual({ tatil: TL(7_000), araba: TL(25_000) });
+    await rejects(repo.withdraw({ date: TODAY, amount: TL(7_001), fromPotId: tatil }), "invalidPotSplit");
   });
 
   it("çıkışlı aktarım da kumbara kuralına uyar", async () => {

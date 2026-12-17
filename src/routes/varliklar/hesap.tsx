@@ -1,6 +1,4 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { PageStub } from "../../ui/PageStub";
+import { AccountPage } from "../../features/assets/AccountPage";
 
-export const Route = createFileRoute("/varliklar/hesap")({
-  component: () => <PageStub title="Hesap hareketleri" step={5} />,
-});
+export const Route = createFileRoute("/varliklar/hesap")({ component: AccountPage });

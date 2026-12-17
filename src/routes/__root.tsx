@@ -1,4 +1,5 @@
 import { Link, Outlet, createRootRoute } from "@tanstack/react-router";
+import { AssetSheetsProvider } from "../features/assets/AssetSheets";
 import { QuickAddProvider, useQuickAdd } from "../features/quick-add/QuickAdd";
 import { PillNav } from "../ui/PillNav";
 import { Toaster } from "../ui/Toast";
@@ -11,13 +12,15 @@ export const Route = createRootRoute({
 function RootLayout() {
   return (
     <QuickAddProvider>
-      <div className="mx-auto min-h-dvh w-full max-w-[430px] px-5 pt-[max(24px,env(safe-area-inset-top))] pb-[calc(112px+env(safe-area-inset-bottom))]">
-        <main>
-          <Outlet />
-        </main>
-        <Nav />
-        <Toaster />
-      </div>
+      <AssetSheetsProvider>
+        <div className="mx-auto min-h-dvh w-full max-w-[430px] px-5 pt-[max(24px,env(safe-area-inset-top))] pb-[calc(112px+env(safe-area-inset-bottom))]">
+          <main>
+            <Outlet />
+          </main>
+          <Nav />
+          <Toaster />
+        </div>
+      </AssetSheetsProvider>
     </QuickAddProvider>
   );
 }

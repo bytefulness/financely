@@ -1,0 +1,379 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { ZodError } from "zod";
+import { RepoError, repo } from "../../db";
+import { formatGrams, formatTL, parseTL } from "../../domain/money";
+import type { PotDraw } from "../../domain/pots";
+import { GoldIcon } from "../../ui/icons";
+import { DateChip } from "../../ui/DateChip";
+import { useMoney } from "../../ui/privacy";
+import { ChoiceChip, ErrorText, IconTile, PrimaryButton, Segmented, cx } from "../../ui/primitives";
+import { Sheet } from "../../ui/Sheet";
+import { toast } from "../../ui/Toast";
+import { useToday } from "../../ui/useToday";
+import { AmountField, PotDrawPicker, parseGrams, suggestDraws, useAssets } from "./parts";
+
+type MovementType = "deposit" | "withdraw" | "transfer";
+type GoldTab = "price" | "buy" | "sell";
+type Open =
+  | { kind: "movement"; type: MovementType; potId?: string }
+  | { kind: "balance" }
+  | { kind: "gold"; tab: GoldTab }
+  | null;
+
+type Api = {
+  openMovement: (type: MovementType, potId?: string) => void;
+  openBalance: () => void;
+  openGold: (tab?: GoldTab) => void;
+};
+const Ctx = createContext<Api | null>(null);
+
+export function useAssetSheets(): Api {
+  const api = useContext(Ctx);
+  if (!api) throw new Error("AssetSheetsProvider eksik");
+  return api;
+}
+
+function errorText(e: unknown): string {
+  if (e instanceof RepoError) return e.message;
+  if (e instanceof ZodError) return "Girdiğin bilgileri kontrol et.";
+  if (e instanceof Error && e.name === "PotInvariantError") return e.message;
+  return "Kaydedilemedi.";
+}
+
+export function AssetSheetsProvider({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState<Open>(null);
+  const [key, setKey] = useState(0);
+  const show = useCallback((o: Open) => {
+    setKey((k) => k + 1);
+    setOpen(o);
+  }, []);
+  const api = useMemo<Api>(
+    () => ({
+      openMovement: (type, potId) => show({ kind: "movement", type, potId }),
+      openBalance: () => show({ kind: "balance" }),
+      openGold: (tab = "price") => show({ kind: "gold", tab }),
+    }),
+    [show],
+  );
+  const close = () => setOpen(null);
+  return (
+    <Ctx.Provider value={api}>
+      {children}
+      <Sheet open={open?.kind === "movement"} onClose={close} title="Kâr payı hesabı">
+        {open?.kind === "movement" && <MovementForm key={key} initial={open.type} initialPotId={open.potId} onDone={close} />}
+      </Sheet>
+      <Sheet open={open?.kind === "balance"} onClose={close} title="Bakiye gir">
+        {open?.kind === "balance" && <BalanceForm key={key} onDone={close} />}
+      </Sheet>
+      <Sheet open={open?.kind === "gold"} onClose={close} title="Altın">
+        {open?.kind === "gold" && <GoldForm key={key} initial={open.tab} onDone={close} />}
+      </Sheet>
+    </Ctx.Provider>
+  );
+}
+
+const SAVE_LABEL: Record<MovementType, string> = {
+  deposit: "Yatırmayı kaydet",
+  withdraw: "Çekimi kaydet",
+  transfer: "Aktarımı kaydet",
+};
+
+function MovementForm({ initial, initialPotId, onDone }: { initial: MovementType; initialPotId?: string; onDone: () => void }) {
+  const today = useToday();
+  const money = useMoney();
+  const view = useAssets();
+  const [type, setType] = useState<MovementType>(initial);
+  const [amountText, setAmountText] = useState("");
+  const [date, setDate] = useState(today);
+  const [potId, setPotId] = useState<string | null>(initialPotId ?? null);
+  const [source, setSource] = useState<"unallocated" | "pot">(initialPotId && initial === "withdraw" ? "pot" : "unallocated");
+  const [direction, setDirection] = useState<"toGold" | "fromGold">("toGold");
+  const [gramsText, setGramsText] = useState("");
+  const [priceText, setPriceText] = useState("");
+  const [shortfall, setShortfall] = useState(0);
+  const [draws, setDraws] = useState<PotDraw[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const pots = useMemo(() => view?.pots ?? [], [view]);
+  const latestPrice = view?.gold.price?.pricePerGram;
+  useEffect(() => {
+    if (latestPrice && !priceText) setPriceText(formatTL(latestPrice).slice(1));
+  }, [latestPrice, priceText]);
+
+  const grams = parseGrams(gramsText);
+  const price = parseTL(priceText);
+  const amount = type === "transfer" ? (grams && price ? Math.round(grams * price) : null) : parseTL(amountText);
+
+  // Çıkışlarda (çekim, altına aktarım) kumbaralardan düşülecek açık var mı?
+  const outflow = (type === "withdraw" && source === "unallocated") || (type === "transfer" && direction === "toGold");
+  useEffect(() => {
+    let live = true;
+    if (!outflow || !amount || amount <= 0) {
+      setShortfall(0);
+      return;
+    }
+    repo.previewWithdrawal({ date, amount }).then((p) => {
+      if (!live) return;
+      setShortfall(p.shortfall);
+      setDraws((d) => (d.reduce((s, x) => s + x.amount, 0) === p.shortfall ? d : suggestDraws(p.shortfall, pots)));
+    });
+    return () => {
+      live = false;
+    };
+  }, [outflow, amount, date, pots]);
+
+  async function save() {
+    setError(null);
+    if (!amount || amount <= 0) return setError(type === "transfer" ? "Gram ve gram fiyatını gir." : "Tutarı gir.");
+    setBusy(true);
+    try {
+      const potDraws = shortfall > 0 ? draws : [];
+      if (type === "deposit") await repo.deposit({ date, amount, potId });
+      else if (type === "withdraw") {
+        if (source === "pot") {
+          if (!potId) throw new RepoError("invalidPotSplit", "Bir kumbara seç.");
+          await repo.withdraw({ date, amount, fromPotId: potId });
+        } else await repo.withdraw({ date, amount, potDraws });
+      } else if (direction === "toGold") await repo.transferToGold({ date, grams: grams!, pricePerGram: price!, potDraws });
+      else await repo.transferFromGold({ date, grams: grams!, pricePerGram: price! });
+      toast(type === "deposit" ? "Yatırma kaydedildi" : type === "withdraw" ? "Çekim kaydedildi" : "Aktarım kaydedildi");
+      onDone();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <Segmented
+        label="Hareket türü"
+        value={type}
+        onChange={setType}
+        options={[
+          { value: "deposit", label: "Yatır" },
+          { value: "withdraw", label: "Çek" },
+          { value: "transfer", label: "Aktar" },
+        ]}
+      />
+
+      {type !== "transfer" && <AmountField big label="Tutar" value={amountText} onChange={setAmountText} autoFocus />}
+
+      {type === "deposit" && pots.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <span className="text-label font-semibold text-muted">Bir kumbaraya ayır (isteğe bağlı)</span>
+          <div className="flex flex-wrap gap-2">
+            <ChoiceChip selected={potId === null} onClick={() => setPotId(null)}>
+              Ayırma
+            </ChoiceChip>
+            {pots.map((p) => (
+              <ChoiceChip key={p.id} selected={potId === p.id} onClick={() => setPotId(p.id)}>
+                {p.name}
+              </ChoiceChip>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {type === "withdraw" && (
+        <div className="flex flex-col gap-2">
+          <span className="text-label font-semibold text-muted">Nereden düşülsün?</span>
+          <div role="radiogroup" aria-label="Nereden düşülsün?" className="flex flex-col rounded-[18px] border border-line">
+            {(
+              [
+                ["unallocated", "Ayrılmamış bakiye", view ? money.tl(view.unallocated) : ""],
+                ["pot", "Bir kumbaradan", ""],
+              ] as const
+            ).map(([v, label, right], i) => (
+              <button
+                key={v}
+                type="button"
+                role="radio"
+                aria-checked={source === v}
+                disabled={v === "pot" && pots.length === 0}
+                onClick={() => setSource(v)}
+                className={cx("flex h-[54px] items-center gap-3 px-3.5 text-left disabled:opacity-40", i === 0 && "border-b border-line-soft")}
+              >
+                <span className={cx("size-5 flex-none rounded-full border-solid", source === v ? "border-[6px] border-accent" : "border-2 border-[#C4C1D4]")} />
+                <span className="flex-1 text-body">{label}</span>
+                <span className="text-[13px] font-medium text-muted">{right}</span>
+              </button>
+            ))}
+          </div>
+          {source === "pot" && (
+            <div className="flex flex-wrap gap-2">
+              {pots.map((p) => (
+                <ChoiceChip key={p.id} selected={potId === p.id} onClick={() => setPotId(p.id)}>
+                  {p.name} · {money.tl(p.balance)}
+                </ChoiceChip>
+              ))}
+            </div>
+          )}
+          <span className="text-label leading-snug font-medium text-muted">Çekilen para harcama sayılmaz, getiri hesabından da düşülür.</span>
+        </div>
+      )}
+
+      {type === "transfer" && (
+        <div className="flex flex-col gap-3">
+          <div className="flex gap-2">
+            <ChoiceChip selected={direction === "toGold"} onClick={() => setDirection("toGold")}>
+              Hesaptan altına
+            </ChoiceChip>
+            <ChoiceChip selected={direction === "fromGold"} onClick={() => setDirection("fromGold")}>
+              Altından hesaba
+            </ChoiceChip>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <AmountField label="Gram" value={gramsText} onChange={setGramsText} suffix="g" autoFocus />
+            <AmountField label="Gram fiyatı" value={priceText} onChange={setPriceText} />
+          </div>
+          <div className="flex h-[58px] items-center gap-3 rounded-[18px] border border-line px-3.5">
+            <IconTile size={36}>
+              <GoldIcon size={17} />
+            </IconTile>
+            <span className="flex-1 text-body">{direction === "toGold" ? "Altına" : "Hesaba"}</span>
+            <span className="text-[15px] font-bold">{amount ? money.tl(amount) : "—"}</span>
+          </div>
+          <span className="text-label leading-snug font-medium text-muted">
+            Net varlık değişmez; para {direction === "toGold" ? "hesaptan çıkar, altın olarak girer" : "altından çıkar, hesaba girer"}.
+            {direction === "fromGold" && view && ` Eldeki altın: ${formatGrams(view.gold.position.grams)}.`}
+          </span>
+        </div>
+      )}
+
+      {shortfall > 0 && outflow && (
+        <>
+          <p className="text-label font-semibold text-ink">
+            Ayrılmamış bakiye yetmiyor; {money.tl(shortfall)} kumbaralardan düşülecek.
+          </p>
+          <PotDrawPicker key={shortfall} shortfall={shortfall} pots={pots} draws={draws} onChange={setDraws} />
+        </>
+      )}
+
+      <div className="flex gap-2">
+        <DateChip value={date} onChange={setDate} />
+      </div>
+      <ErrorText>{error}</ErrorText>
+      <PrimaryButton onClick={save} disabled={busy}>
+        {SAVE_LABEL[type]}
+      </PrimaryButton>
+    </>
+  );
+}
+
+function BalanceForm({ onDone }: { onDone: () => void }) {
+  const today = useToday();
+  const money = useMoney();
+  const view = useAssets();
+  const [text, setText] = useState("");
+  const [date, setDate] = useState(today);
+  const [shortfall, setShortfall] = useState(0);
+  const [draws, setDraws] = useState<PotDraw[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const balance = parseTL(text);
+  const pots = useMemo(() => view?.pots ?? [], [view]);
+  const last = view?.account.lastSnapshot;
+
+  useEffect(() => {
+    let live = true;
+    if (balance === null || balance < 0) return setShortfall(0);
+    repo.previewBalance({ date, balance }).then((p) => {
+      if (!live) return;
+      setShortfall(p.shortfall);
+      setDraws(suggestDraws(p.shortfall, pots));
+    });
+    return () => {
+      live = false;
+    };
+  }, [balance, date, pots]);
+
+  async function save() {
+    setError(null);
+    if (balance === null || balance < 0) return setError("Bakiyeyi gir.");
+    try {
+      await repo.setBalance({ date, balance, potDraws: shortfall > 0 ? draws : [] });
+      toast("Bakiye kaydedildi");
+      onDone();
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+
+  return (
+    <>
+      <AmountField big label="Hesaptaki bakiye" value={text} onChange={setText} autoFocus />
+      <p className="text-label leading-snug font-medium text-muted">
+        {last ? `Son giriş: ${last.date.split("-").reverse().join(".")} · ${money.tl(last.balance)}. ` : ""}
+        Seçtiğin günün hareketleri bu bakiyeye dahil sayılır. Oran, iki bakiye girişi arasındaki gerçek büyümeden hesaplanır.
+      </p>
+      {shortfall > 0 && (
+        <>
+          <p className="text-label font-semibold text-ink">Bu bakiye kumbaraların toplamından az; {money.tl(shortfall)} kumbaralardan düşülecek.</p>
+          <PotDrawPicker key={shortfall} shortfall={shortfall} pots={pots} draws={draws} onChange={setDraws} />
+        </>
+      )}
+      <div className="flex gap-2">
+        <DateChip value={date} onChange={setDate} label="Bakiye tarihi" />
+      </div>
+      <ErrorText>{error}</ErrorText>
+      <PrimaryButton onClick={save}>Bakiyeyi kaydet</PrimaryButton>
+    </>
+  );
+}
+
+function GoldForm({ initial, onDone }: { initial: GoldTab; onDone: () => void }) {
+  const today = useToday();
+  const view = useAssets();
+  const [tab, setTab] = useState<GoldTab>(initial);
+  const [date, setDate] = useState(today);
+  const [priceText, setPriceText] = useState(view?.gold.price ? formatTL(view.gold.price.pricePerGram).slice(1) : "");
+  const [gramsText, setGramsText] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  async function save() {
+    setError(null);
+    const price = parseTL(priceText);
+    if (!price || price <= 0) return setError("Gram fiyatını gir.");
+    try {
+      if (tab === "price") await repo.setGoldPrice({ date, pricePerGram: price });
+      else {
+        const g = parseGrams(gramsText);
+        if (!g) return setError("Gramı gir.");
+        await repo.addGoldTrade({ date, grams: tab === "buy" ? g : -g, pricePerGram: price });
+      }
+      toast(tab === "price" ? "Fiyat kaydedildi" : "Altın işlemi kaydedildi");
+      onDone();
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+
+  return (
+    <>
+      <Segmented
+        label="Altın işlemi"
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: "price", label: "Fiyat gir" },
+          { value: "buy", label: "Alış" },
+          { value: "sell", label: "Satış" },
+        ]}
+      />
+      {tab !== "price" && <AmountField label="Gram" value={gramsText} onChange={setGramsText} suffix="g" autoFocus />}
+      <AmountField big={tab === "price"} label="Gram fiyatı" value={priceText} onChange={setPriceText} autoFocus={tab === "price"} />
+      <p className="text-label leading-snug font-medium text-muted">
+        {tab === "price"
+          ? "Bütün hesaplarda son girilen fiyat kullanılır."
+          : "Hesaptan bağımsız alım/satım (ör. elden altın). Hesaptan altın almak için Aktar'ı kullan."}
+      </p>
+      <div className="flex gap-2">
+        <DateChip value={date} onChange={setDate} />
+      </div>
+      <ErrorText>{error}</ErrorText>
+      <PrimaryButton onClick={save}>Kaydet</PrimaryButton>
+    </>
+  );
+}

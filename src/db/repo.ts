@@ -87,14 +87,18 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
    * Hesabın bugünkü (tahmini) bakiyesi. Hiç bakiye girişi yoksa hesap 0'dan
    * başlamış sayılır ve yalnızca akışlar toplanır.
    */
-  async function accountBalanceToday(accountId: string, extraFlow?: Flow): Promise<Kurus> {
+  async function accountBalanceToday(
+    accountId: string,
+    what: { extraFlow?: Flow; snapshot?: { date: Day; balance: Kurus } } = {},
+  ): Promise<Kurus> {
     const t = today();
-    const [snaps, movements] = await Promise.all([
+    const [stored, movements] = await Promise.all([
       db.snapshots.where("[accountId+date]").between([accountId, Dexie.minKey], [accountId, Dexie.maxKey]).toArray(),
       db.movements.toArray(),
     ]);
+    const snaps: { date: Day; balance: Kurus }[] = what.snapshot ? [...stored.filter((x) => x.date !== what.snapshot!.date), what.snapshot] : stored;
     const flows = accountFlows(movements, accountId);
-    if (extraFlow) flows.push(extraFlow);
+    if (what.extraFlow) flows.push(what.extraFlow);
     const est = estimateBalance(snaps, flows, t);
     if (est.status !== "empty") return est.balance;
     return flows.filter((f) => f.date <= t).reduce((s, f) => s + f.amount, 0);
@@ -119,7 +123,7 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
   /** Çıkış yapılmadan önce: kumbaralardan ne kadar düşülmesi gerektiği. */
   async function computeShortfall(accountId: string, date: Day, amount: Kurus): Promise<WithdrawalPreview> {
     const [after, allocations] = await Promise.all([
-      accountBalanceToday(accountId, { date, amount: -amount }),
+      accountBalanceToday(accountId, { extraFlow: { date, amount: -amount } }),
       accountAllocations(accountId),
     ]);
     // Çıkıştan önceki "etkin" ayrılmamış bakiye; geçmiş tarihli çıkışta kaybolan getiri de hesaba katılır.
@@ -127,9 +131,15 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
     return { shortfall: planWithdrawal(amount, effectiveUnallocated).shortfall, potBalances: potBalances(allocations) };
   }
 
-  /** Çıkışta kumbara düşümlerini doğrular ve eksi ayırmalar olarak yazar. */
-  async function applyPotDraws(accountId: string, date: Day, amount: Kurus, draws: readonly PotDraw[], movementId: string) {
-    const { shortfall, potBalances: balances } = await computeShortfall(accountId, date, amount);
+  /** Kumbara düşümlerini doğrular ve eksi ayırmalar olarak yazar. */
+  async function writePotDraws(
+    accountId: string,
+    date: Day,
+    preview: WithdrawalPreview,
+    draws: readonly PotDraw[],
+    movementId: string | null,
+  ) {
+    const { shortfall, potBalances: balances } = preview;
     if (shortfall > 0 && draws.length === 0) {
       throw new RepoError("needsPotSelection", "Bu tutar için kumbaralardan düşülecek kısmı seçmen gerekiyor.", {
         shortfall,
@@ -145,6 +155,19 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
         PotAllocation.parse({ id: uuid(), date, potId: d.potId, amount: -d.amount, movementId }),
       );
     }
+  }
+
+  async function applyPotDraws(accountId: string, date: Day, amount: Kurus, draws: readonly PotDraw[], movementId: string) {
+    await writePotDraws(accountId, date, await computeShortfall(accountId, date, amount), draws, movementId);
+  }
+
+  /** Yeni bakiye girişi kumbaraların toplamının altında kalıyorsa açığı. */
+  async function computeBalanceShortfall(accountId: string, date: Day, balance: Kurus): Promise<WithdrawalPreview> {
+    const [after, allocations] = await Promise.all([
+      accountBalanceToday(accountId, { snapshot: { date, balance } }),
+      accountAllocations(accountId),
+    ]);
+    return { shortfall: Math.max(0, allocatedTotal(allocations) - after), potBalances: potBalances(allocations) };
   }
 
   async function upsertGoldPrice(date: Day, pricePerGram: Kurus): Promise<GoldPrice> {
@@ -249,18 +272,34 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
 
   // ───────────────────────── bakiye ve fiyat girişleri ─────────────────────────
 
-  /** Bakiye girişi. Aynı gün için ikinci giriş öncekinin yerine geçer. */
-  async function setBalance(input: { accountId?: string; date: Day; balance: Kurus }): Promise<BalanceSnapshot> {
+  /**
+   * Bakiye girişi. Aynı gün için ikinci giriş öncekinin yerine geçer.
+   * Yeni bakiye kumbaraların toplamının altında kalıyorsa açık `potDraws` ile
+   * kumbaralardan düşülür; verilmezse `needsPotSelection` (details.shortfall) fırlar.
+   */
+  async function setBalance(input: {
+    accountId?: string;
+    date: Day;
+    balance: Kurus;
+    potDraws?: readonly PotDraw[];
+  }): Promise<BalanceSnapshot> {
     const accountId = input.accountId ?? PROFIT_ACCOUNT_ID;
     assertNotFuture(input.date);
     return db.transaction("rw", moneyTables, async () => {
       await profitAccount(accountId);
       const existing = await db.snapshots.where("[accountId+date]").equals([accountId, input.date]).first();
       const row = BalanceSnapshot.parse({ id: existing?.id ?? uuid(), accountId, date: input.date, balance: input.balance });
+      const preview = await computeBalanceShortfall(accountId, row.date, row.balance);
+      await writePotDraws(accountId, today(), preview, input.potDraws ?? [], null);
       await db.snapshots.put(row);
       await checkPots(accountId);
       return row;
     });
+  }
+
+  async function previewBalance(input: { accountId?: string; date: Day; balance: Kurus }): Promise<WithdrawalPreview> {
+    const accountId = input.accountId ?? PROFIT_ACCOUNT_ID;
+    return db.transaction("r", moneyTables, () => computeBalanceShortfall(accountId, input.date, input.balance));
   }
 
   async function deleteSnapshot(id: string) {
@@ -323,9 +362,16 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
    * `potDraws` ile eksik kısmın hangi kumbaralardan düşüleceği verilmelidir,
    * yoksa `needsPotSelection` hatası (details.shortfall) fırlar.
    */
-  async function withdraw(input: { accountId?: string; date: Day; amount: Kurus; potDraws?: readonly PotDraw[] }) {
+  async function withdraw(input: {
+    accountId?: string;
+    date: Day;
+    amount: Kurus;
+    potDraws?: readonly PotDraw[];
+    /** Kullanıcı açıkça "bir kumbaradan" dediyse: tutarın tamamı o kumbaradan düşülür. */
+    fromPotId?: string;
+  }) {
     const accountId = input.accountId ?? PROFIT_ACCOUNT_ID;
-    const draws = input.potDraws ?? [];
+    const draws = input.fromPotId ? [{ potId: input.fromPotId, amount: input.amount }] : (input.potDraws ?? []);
     const movement = Movement.parse({
       type: "withdraw",
       id: uuid(),
@@ -338,7 +384,17 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
 
     return db.transaction("rw", moneyTables, async () => {
       await profitAccount(accountId);
-      await applyPotDraws(accountId, movement.date, movement.amount, draws, movement.id);
+      if (input.fromPotId) {
+        const pot = await getOrThrow(db.pots, input.fromPotId, "Kumbara");
+        if (pot.accountId !== accountId) throw new RepoError("wrongAccount", "Kumbara bu hesaba ait değil.");
+        const inPot = (await db.potAllocations.where("potId").equals(pot.id).toArray()).reduce((t, a) => t + a.amount, 0);
+        if (movement.amount > inPot) throw new RepoError("invalidPotSplit", "Kumbaradan, içindekinden fazla düşülemez.");
+        await db.potAllocations.add(
+          PotAllocation.parse({ id: uuid(), date: movement.date, potId: pot.id, amount: -movement.amount, movementId: movement.id }),
+        );
+      } else {
+        await applyPotDraws(accountId, movement.date, movement.amount, draws, movement.id);
+      }
       await db.movements.add(movement);
       await checkPots(accountId);
       return movement;
@@ -509,6 +565,7 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
     updateExpense,
     deleteExpense,
     setBalance,
+    previewBalance,
     deleteSnapshot,
     setGoldPrice,
     deleteGoldPrice,
