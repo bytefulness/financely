@@ -7,7 +7,7 @@ import type { Recurring } from "../../domain/schemas";
 import { CategoryIcon } from "../../ui/categoryIcons";
 import { ErrorText, FieldLabel, PrimaryButton, Switch, cx } from "../../ui/primitives";
 import { Sheet } from "../../ui/Sheet";
-import { toast } from "../../ui/Toast";
+import { undoable } from "../../ui/undoable";
 
 const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
 
@@ -48,9 +48,11 @@ function RecurringForm({ recurring, onDone, onDelete }: { recurring: Recurring |
     if (!selected) return setError("Bir kategori seç.");
     const input = { name: trimmed, amount: k, categoryId: selected, day, auto };
     try {
-      if (recurring) await repo.updateRecurring(recurring.id, input);
-      else await repo.addRecurring(input);
-      toast(recurring ? "Düzenli ödeme güncellendi" : "Düzenli ödeme eklendi", "success");
+      await undoable(
+        () => (recurring ? repo.updateRecurring(recurring.id, input) : repo.addRecurring(input)),
+        recurring ? "Düzenli ödeme güncellendi" : "Düzenli ödeme eklendi",
+        "success",
+      );
       onDone();
     } catch (e) {
       setError(e instanceof RepoError ? e.message : e instanceof ZodError ? "Ad en fazla 32 karakter olabilir." : "Kaydedilemedi.");

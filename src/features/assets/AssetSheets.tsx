@@ -9,7 +9,7 @@ import { shortDate } from "../../domain/format";
 import { useMoney } from "../../ui/privacy";
 import { ChoiceChip, ErrorText, IconTile, PrimaryButton, Segmented, cx } from "../../ui/primitives";
 import { Sheet } from "../../ui/Sheet";
-import { toast } from "../../ui/Toast";
+import { undoable } from "../../ui/undoable";
 import { useToday } from "../../ui/useToday";
 import { AmountField, PotDrawPicker, parseGrams, suggestDraws, useAssets } from "./parts";
 
@@ -134,17 +134,21 @@ function MovementForm({ initial, initialPotId, onDone }: { initial: MovementType
     setBusy(true);
     try {
       const potDraws = shortfall > 0 ? draws : [];
-      if (type === "deposit") await repo.deposit({ date, amount, potId });
-      else if (type === "withdraw") {
-        if (source === "pot") {
-          if (!potId) throw new RepoError("invalidPotSplit", "Bir kumbara seç.");
-          await repo.withdraw({ date, amount, fromPotId: potId });
-        } else await repo.withdraw({ date, amount, potDraws });
-      } else if (direction === "toGold") await repo.transferToGold({ date, grams: grams!, pricePerGram: price!, potDraws });
-      else await repo.transferFromGold({ date, grams: grams!, pricePerGram: price! });
+      if (type === "withdraw" && source === "pot" && !potId) throw new RepoError("invalidPotSplit", "Bir kumbara seç.");
       const pot = type === "deposit" && potId ? pots.find((p) => p.id === potId) : undefined;
-      if (pot && reachesTarget(pot.balance, pot.balance + amount, pot.target)) toast(`Yatırma kaydedildi · ${pot.name} hedefine ulaştı!`, "celebrate");
-      else toast(type === "deposit" ? "Yatırma kaydedildi" : type === "withdraw" ? "Çekim kaydedildi" : "Aktarım kaydedildi", "success");
+      const goal = !!pot && reachesTarget(pot.balance, pot.balance + amount, pot.target);
+      await undoable(
+        async () => {
+          if (type === "deposit") await repo.deposit({ date, amount, potId });
+          else if (type === "withdraw") {
+            if (source === "pot") await repo.withdraw({ date, amount, fromPotId: potId! });
+            else await repo.withdraw({ date, amount, potDraws });
+          } else if (direction === "toGold") await repo.transferToGold({ date, grams: grams!, pricePerGram: price!, potDraws });
+          else await repo.transferFromGold({ date, grams: grams!, pricePerGram: price! });
+        },
+        goal ? `Yatırma kaydedildi · ${pot!.name} hedefine ulaştı!` : type === "deposit" ? "Yatırma kaydedildi" : type === "withdraw" ? "Çekim kaydedildi" : "Aktarım kaydedildi",
+        goal ? "celebrate" : "success",
+      );
       onDone();
     } catch (e) {
       setError(errorText(e));
@@ -307,8 +311,7 @@ function BalanceForm({ onDone }: { onDone: () => void }) {
     setError(null);
     if (balance === null || balance < 0) return setError("Bakiyeyi gir.");
     try {
-      await repo.setBalance({ date, balance, potDraws: shortfall > 0 ? draws : [] });
-      toast("Bakiye kaydedildi", "success");
+      await undoable(() => repo.setBalance({ date, balance, potDraws: shortfall > 0 ? draws : [] }), "Bakiye kaydedildi", "success");
       onDone();
     } catch (e) {
       setError(errorText(e));
@@ -351,13 +354,13 @@ function GoldForm({ initial, onDone }: { initial: GoldTab; onDone: () => void })
     const price = parseTL(priceText);
     if (!price || price <= 0) return setError("Gram fiyatını gir.");
     try {
-      if (tab === "price") await repo.setGoldPrice({ date, pricePerGram: price });
-      else {
-        const g = parseGrams(gramsText);
-        if (!g) return setError("Gramı gir.");
-        await repo.addGoldTrade({ date, grams: tab === "buy" ? g : -g, pricePerGram: price });
-      }
-      toast(tab === "price" ? "Fiyat kaydedildi" : "Altın işlemi kaydedildi", "success");
+      const g = tab === "price" ? null : parseGrams(gramsText);
+      if (tab !== "price" && !g) return setError("Gramı gir.");
+      await undoable(
+        () => (tab === "price" ? repo.setGoldPrice({ date, pricePerGram: price }) : repo.addGoldTrade({ date, grams: tab === "buy" ? g! : -g!, pricePerGram: price })),
+        tab === "price" ? "Fiyat kaydedildi" : "Altın işlemi kaydedildi",
+        "success",
+      );
       onDone();
     } catch (e) {
       setError(errorText(e));

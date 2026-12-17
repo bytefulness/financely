@@ -11,6 +11,7 @@ import { useMoney } from "../../ui/privacy";
 import { ErrorText, FieldLabel, PrimaryButton, Segmented, cx } from "../../ui/primitives";
 import { Sheet } from "../../ui/Sheet";
 import { toast } from "../../ui/Toast";
+import { undoable } from "../../ui/undoable";
 import { useToday } from "../../ui/useToday";
 import { useLedger } from "../../db/queries";
 import { errorText, useAssetSheets } from "../assets/AssetSheets";
@@ -81,8 +82,8 @@ export function PotsSection({ view }: { view: AssetsView }) {
   async function archive() {
     if (!pot) return;
     try {
-      await repo.archivePot(pot.id);
-      toast(`${pot.name} arşivlendi`, "remove");
+      const p = pot;
+      await undoable(() => repo.archivePot(p.id), `${p.name} arşivlendi`, "remove");
     } catch (e) {
       toast(errorText(e), "error");
     }
@@ -166,9 +167,7 @@ function PotForm({ pot, onDone }: { pot?: PotView; onDone: () => void }) {
     setBusy(true);
     try {
       const input = { name: name.trim(), kind, style, target };
-      if (pot) await repo.updatePot(pot.id, input);
-      else await repo.addPot(input);
-      toast(pot ? "Kumbara güncellendi" : "Kumbara oluşturuldu", "success");
+      await undoable(() => (pot ? repo.updatePot(pot.id, input) : repo.addPot(input)), pot ? "Kumbara güncellendi" : "Kumbara oluşturuldu", "success");
       onDone();
     } catch (e) {
       setError(errorText(e));
@@ -267,9 +266,12 @@ function PotDetail({
     if (over) return setError(dir === "add" ? "Ayrılmamış bakiye yetmiyor." : "Kumbarada bu kadar para yok.");
     setBusy(true);
     try {
-      await repo.allocate({ potId: pot.id, date: today, amount: dir === "add" ? amount : -amount });
-      if (dir === "add" && reachesTarget(pot.balance, pot.balance + amount, pot.target)) toast(`${pot.name} hedefine ulaştı!`, "celebrate");
-      else toast(dir === "add" ? `${pot.name} kumbarasına ayrıldı` : `${pot.name} kumbarasından çıkarıldı`, dir === "add" ? "success" : "remove");
+      const goal = dir === "add" && reachesTarget(pot.balance, pot.balance + amount, pot.target);
+      await undoable(
+        () => repo.allocate({ potId: pot.id, date: today, amount: dir === "add" ? amount : -amount }),
+        goal ? `${pot.name} hedefine ulaştı!` : dir === "add" ? `${pot.name} kumbarasına eklendi` : `${pot.name} kumbarasından çıkarıldı`,
+        goal ? "celebrate" : dir === "add" ? "success" : "remove",
+      );
       onDone();
     } catch (e) {
       setError(errorText(e));

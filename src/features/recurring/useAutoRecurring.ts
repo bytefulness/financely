@@ -1,5 +1,6 @@
 import { useEffect } from "react";
-import { repo } from "../../db";
+import { repo, undoLog } from "../../db";
+import { undoToken } from "../../ui/undoable";
 import { toast } from "../../ui/Toast";
 
 /**
@@ -11,9 +12,11 @@ export function useAutoRecurring() {
   useEffect(() => {
     async function run() {
       try {
-        const added = await repo.runAutoRecurring();
-        if (added.length === 1) toast(`${added[0]!.note ?? "Düzenli ödeme"} eklendi`, "success");
-        else if (added.length > 1) toast(`${added.length} düzenli ödeme eklendi`, "success");
+        // Eklenecek bir şey yoksa sessiz kalır; eklenirse bildirim geri alınabilir.
+        const { result: added, token } = await undoLog.track(() => repo.runAutoRecurring());
+        if (!token) return;
+        const text = added.length === 1 ? `${added[0]!.note ?? "Düzenli ödeme"} eklendi` : `${added.length} düzenli ödeme eklendi`;
+        toast(text, "success", { label: "Geri al", run: () => void undoToken(token) });
       } catch {
         /* sonraki açılışta yeniden denenir */
       }

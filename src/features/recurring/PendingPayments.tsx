@@ -11,6 +11,7 @@ import { useMoney } from "../../ui/privacy";
 import { Card, ErrorText, FieldLabel, IconTile, PrimaryButton } from "../../ui/primitives";
 import { Sheet } from "../../ui/Sheet";
 import { toast } from "../../ui/Toast";
+import { undoable } from "../../ui/undoable";
 
 type Item = Occurrence & { recurring: Recurring };
 
@@ -27,8 +28,7 @@ export function PendingPayments({ today }: { today: string }) {
 
   async function confirm(item: Item, amount?: number) {
     try {
-      await repo.confirmRecurring(item.recurring.id, item.month, amount);
-      toast(`${item.recurring.name} eklendi`, "success");
+      await undoable(() => repo.confirmRecurring(item.recurring.id, item.month, amount), `${item.recurring.name} eklendi`, "success");
       setOpen(null);
     } catch (e) {
       toast(e instanceof RepoError ? e.message : "Eklenemedi", "error");
@@ -37,8 +37,7 @@ export function PendingPayments({ today }: { today: string }) {
 
   async function skip(item: Item) {
     try {
-      await repo.skipRecurring(item.recurring.id, item.month);
-      toast(`${item.recurring.name} bu ay atlandı`);
+      await undoable(() => repo.skipRecurring(item.recurring.id, item.month), `${item.recurring.name} bu ay atlandı`);
       setOpen(null);
     } catch (e) {
       toast(e instanceof RepoError ? e.message : "Atlanamadı", "error");
