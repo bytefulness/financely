@@ -7,7 +7,7 @@ import { useCutoff } from "../../ui/cycle";
 import { budgetCrossing, monthlyBudget, totalOf } from "../../domain/expenses";
 import { INSTALLMENT_OPTIONS, splitInstallments } from "../../domain/installments";
 import { formatTL } from "../../domain/money";
-import type { Expense } from "../../domain/schemas";
+import { EXPENSE_NOTE_MAX, EXPENSE_TITLE_MAX, type Expense } from "../../domain/schemas";
 import { amountValueFromKurus, amountValueToKurus, displayAmount } from "../../ui/amountInput";
 import { CategoryIcon } from "../../ui/categoryIcons";
 import { ConfirmSheet } from "../../ui/ConfirmSheet";
@@ -67,8 +67,8 @@ function QuickAddForm({ editing, onDone }: { editing: Expense | null; onDone: ()
   const [countOpen, setCountOpen] = useState(false);
   const [categoryId, setCategoryId] = useState<string | null>(editing?.categoryId ?? null);
   const [date, setDate] = useState(editing?.date ?? today);
+  const [title, setTitle] = useState(editing?.title ?? "");
   const [note, setNote] = useState(editing?.note ?? "");
-  const [noteOpen, setNoteOpen] = useState(Boolean(editing?.note));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -101,7 +101,7 @@ function QuickAddForm({ editing, onDone }: { editing: Expense | null; onDone: ()
     setBusy(true);
     setError(null);
     try {
-      const input = { date, amount: kurus, categoryId: selected, note: note.trim() || undefined };
+      const input = { date, amount: kurus, categoryId: selected, title: title.trim() || undefined, note: note.trim() || undefined };
       // Kayıt ayın toplamını bütçe eşiğinin üstüne taşıyor mu? Bu aya yalnızca ilk taksit düşer;
       // düzenlemede eski satır (ya da planın bu aydaki taksiti) çıkarılır.
       const planId = editing?.installment?.planId;
@@ -164,15 +164,6 @@ function QuickAddForm({ editing, onDone }: { editing: Expense | null; onDone: ()
 
       <div className="flex flex-wrap items-center gap-2">
         <DateChip value={date} onChange={setDate} label="Harcama tarihi" />
-        {!noteOpen && (
-          <button
-            type="button"
-            onClick={() => setNoteOpen(true)}
-            className="h-9 rounded-full border border-line bg-surface px-3.5 text-[13px] font-semibold"
-          >
-            + Not
-          </button>
-        )}
         <button
           type="button"
           onClick={() => setCountOpen((o) => !o)}
@@ -207,24 +198,23 @@ function QuickAddForm({ editing, onDone }: { editing: Expense | null; onDone: ()
           ))}
         </div>
       )}
-      {noteOpen && (
-        <input
-          aria-label="Not"
-          placeholder="Not (isteğe bağlı)"
-          maxLength={140}
-          value={note}
-          autoFocus={!editing}
-          onChange={(e) => setNote(e.target.value)}
-          className="h-11 rounded-[14px] border border-line px-3.5 text-[16px] font-medium outline-none focus:border-accent"
-        />
-      )}
+      <DetailsBox
+        title={title}
+        onTitle={setTitle}
+        note={note}
+        onNote={setNote}
+        fallback={active.find((c) => c.id === selected)?.name ?? "Harcama"}
+      />
 
       <Keypad value={amount} onChange={setAmount} listen={!confirmDelete} />
 
-      <ErrorText>{error}</ErrorText>
-      <PrimaryButton onClick={save} disabled={busy || !selected}>
-        Kaydet
-      </PrimaryButton>
+      {/* Başlık ve not kutusuyla sheet uzadı; Kaydet küçük ekranda da hep görünsün. */}
+      <div className="sticky bottom-0 z-10 -mx-5 -mt-2 flex flex-col gap-2 bg-surface px-5 pt-2 pb-[max(12px,env(safe-area-inset-bottom))] shadow-[0_-14px_14px_-10px_var(--color-surface)]">
+        <ErrorText>{error}</ErrorText>
+        <PrimaryButton onClick={save} disabled={busy || !selected}>
+          Kaydet
+        </PrimaryButton>
+      </div>
       {editing && (
         <button type="button" onClick={() => setConfirmDelete(true)} className="-mt-1 h-11 text-[14px] font-bold text-accent-ink">
           {plan ? `Taksitli harcamayı sil (${plan.count} taksit)` : "Harcamayı sil"}
@@ -244,6 +234,55 @@ function QuickAddForm({ editing, onDone }: { editing: Expense | null; onDone: ()
   );
 }
 
+/**
+ * Başlık ve not tek kutuda: üstte tek satır başlık (boşsa listede kategori adı görünür),
+ * altında çok satırlı not. İkisi de isteğe bağlı.
+ */
+function DetailsBox({
+  title,
+  onTitle,
+  note,
+  onNote,
+  fallback,
+}: {
+  title: string;
+  onTitle: (v: string) => void;
+  note: string;
+  onNote: (v: string) => void;
+  fallback: string;
+}) {
+  const left = EXPENSE_NOTE_MAX - note.length;
+  return (
+    <div className="flex flex-col rounded-[18px] border border-line bg-surface focus-within:border-accent">
+      <input
+        aria-label="Başlık"
+        placeholder={`Başlık · boşsa “${fallback}”`}
+        maxLength={EXPENSE_TITLE_MAX}
+        value={title}
+        enterKeyHint="next"
+        autoCapitalize="sentences"
+        onChange={(e) => onTitle(e.target.value)}
+        className="h-12 min-w-0 rounded-t-[18px] bg-transparent px-4 text-[16px] font-bold outline-none placeholder:font-semibold placeholder:text-[#9A97AE]"
+      />
+      <div className="mx-4 h-px bg-line-soft" aria-hidden="true" />
+      <textarea
+        aria-label="Not"
+        placeholder="Not ekle (isteğe bağlı)"
+        maxLength={EXPENSE_NOTE_MAX}
+        rows={2}
+        value={note}
+        autoCapitalize="sentences"
+        onChange={(e) => onNote(e.target.value)}
+        className="field-sizing-content max-h-40 min-h-[68px] resize-none rounded-b-[18px] bg-transparent px-4 py-3 text-[16px] leading-[1.45] font-medium outline-none placeholder:text-[#9A97AE]"
+      />
+      {left <= 60 && (
+        <span className="-mt-1 px-4 pb-2 text-right text-label text-muted" aria-live="polite">
+          {left} karakter kaldı
+        </span>
+      )}
+    </div>
+  );
+}
 
 /** "6 taksit × ₺2.000 · ilki bu tarihte, sonrakiler her ayın 1'inde" */
 function InstallmentHint({ total, count, startDay }: { total: number; count: number; startDay: number }) {

@@ -32,6 +32,12 @@ describe("harcama arama", () => {
     expect(run({ text: "işık" })).toEqual(["IŞIK Kafe"]);
   });
 
+  it("başlıkta da arar", () => {
+    const titled = { ...e("2026-12-12", 2_000, MARKET), title: "Migros", note: "süt" };
+    const found = filterExpenses([...list, titled], { ...EMPTY_FILTER, text: "migros süt" }, (id) => names[id] ?? "", TODAY);
+    expect(found.map((x) => x.title)).toEqual(["Migros"]);
+  });
+
   it("kategori adında da arar; kelimelerin hepsi geçmeli", () => {
     expect(run({ text: "yeme" })).toEqual(["Çay ve simit", "IŞIK Kafe"]);
     expect(run({ text: "yeme kafe" })).toEqual(["IŞIK Kafe"]);

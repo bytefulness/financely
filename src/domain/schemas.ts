@@ -31,12 +31,18 @@ export const Category = z.object({
 });
 export type Category = z.infer<typeof Category>;
 
+export const EXPENSE_TITLE_MAX = 60;
+export const EXPENSE_NOTE_MAX = 500;
+
 export const Expense = z.object({
   id: Id,
   date: Day,
   amount: Kurus.positive(),
   categoryId: Id,
-  note: z.string().max(140).optional(),
+  /** Kısa başlık ("Migros", "Kira"); yoksa kategori adı gösterilir. */
+  title: z.string().max(EXPENSE_TITLE_MAX).optional(),
+  /** Serbest, çok satırlı açıklama. */
+  note: z.string().max(EXPENSE_NOTE_MAX).optional(),
   source: z.enum(["manual", "statement"]).default("manual"),
   /** Taksitli alışverişin bir taksidi. Plan, aynı planId'li satırların toplamıdır. */
   installment: z

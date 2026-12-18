@@ -82,7 +82,7 @@ export function filterExpenses(
       if (lo !== null && e.amount < lo) return false;
       if (hi !== null && e.amount > hi) return false;
       if (words.length) {
-        const hay = `${fold(e.note ?? "")} ${folded(e.categoryId)}`;
+        const hay = `${fold(e.title ?? "")} ${fold(e.note ?? "")} ${folded(e.categoryId)}`;
         if (!words.every((w) => hay.includes(w))) return false;
       }
       return true;

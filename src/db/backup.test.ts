@@ -45,6 +45,21 @@ async function fill() {
 const roundTrip = (b: Backup) => JSON.parse(JSON.stringify(b)) as unknown;
 
 describe("yedek", () => {
+  it("başlık alanından önceki yedek: düzenli ödeme adı nottan başlığa taşınır", async () => {
+    await fill();
+    const backup = roundTrip(await exportBackup(db)) as Backup;
+    const id = crypto.randomUUID();
+    const rid = backup.data.recurring[0]!.id;
+    backup.data.expenses.push({ id, date: "2026-12-05", amount: TL(20_000), categoryId: OTHER_CATEGORY_ID, note: "Kira", recurringId: rid, source: "manual" });
+    const parsed = parseBackup(backup, TODAY);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const row = parsed.backup.data.expenses.find((e) => e.id === id)!;
+    expect(row).toMatchObject({ title: "Kira" });
+    expect(row.note).toBeUndefined();
+    expect(parsed.backup.data.expenses.find((e) => e.id !== id)!.note).toBe("Not");
+  });
+
   it("dışa aktar → JSON → doğrula → başka veritabanına geri yükle: aynı veri", async () => {
     await fill();
     const backup = await exportBackup(db, new Date("2026-12-17T10:00:00Z"));

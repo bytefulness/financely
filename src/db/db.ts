@@ -11,6 +11,7 @@ import type {
   PotAllocation,
   Recurring,
 } from "../domain/schemas";
+import { withRecurringTitle } from "../domain/expenses";
 import { seed } from "./seed";
 
 export const DB_NAME = "finans";
@@ -44,6 +45,18 @@ export class FinansDB extends Dexie {
     });
     // 2: düzenli ödemeler.
     this.version(2).stores({ recurring: "id" });
+    // 3: harcamaya başlık. Düzenli ödemeden gelenlerde notta duran ödeme adı başlığa taşınır.
+    this.version(3)
+      .stores({})
+      .upgrade((tx) =>
+        tx
+          .table<Expense, string>("expenses")
+          .toCollection()
+          .modify((e, ref) => {
+            const next = withRecurringTitle(e);
+            if (next !== e) ref.value = next;
+          }),
+      );
 
     // Yalnızca veritabanı ilk kez oluşturulduğunda çalışır.
     this.on("populate", (tx) => seed(tx));

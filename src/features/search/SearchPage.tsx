@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { useCategories, useExpensesUntil } from "../../db/queries";
 import { monthLabel, shortDate } from "../../domain/format";
-import { installmentLabel } from "../../domain/installments";
 import { formatTL, parseTL } from "../../domain/money";
 import { EMPTY_FILTER, filterExpenses, groupByMonth, isFilterActive, type DatePreset, type ExpenseFilter } from "../../domain/search";
 import { CategoryIcon } from "../../ui/categoryIcons";
 import { CloseIcon, SearchIcon } from "../../ui/icons";
 import { useMoney } from "../../ui/privacy";
-import { BackHeader, Card, ChoiceChip, EmptyNote, IconTile, cx, flowTone } from "../../ui/primitives";
+import { BackHeader, Card, ChoiceChip, EmptyNote, cx } from "../../ui/primitives";
 import { useToday } from "../../ui/useToday";
+import { ExpenseRow } from "../expenses/ExpenseRow";
 import { useQuickAdd } from "../quick-add/QuickAdd";
 import { MoneyInput } from "../../ui/MoneyInput";
 
@@ -125,24 +125,9 @@ export function SearchPage({ params, onChange }: { params: SearchParams; onChang
               <span className="text-label font-semibold text-muted">{money.tl(g.total)}</span>
             </h2>
             <ul>
-              {g.items.map((e) => {
-                const cat = catById.get(e.categoryId);
-                const sub = [shortDate(e.date, today), e.installment && installmentLabel(e.installment), e.note].filter(Boolean).join(" · ");
-                return (
-                  <li key={e.id} className="border-b border-line-soft last:border-0">
-                    <button type="button" onClick={() => openEdit(e)} className="flex min-h-[58px] w-full items-center gap-3 text-left">
-                      <IconTile size={38}>
-                        <CategoryIcon icon={cat?.icon ?? "tag"} />
-                      </IconTile>
-                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span className="truncate text-body">{cat?.name ?? "Kategori"}</span>
-                        <span className="truncate text-label text-muted">{sub}</span>
-                      </span>
-                      <span className={cx("text-body font-bold", flowTone(-e.amount))}>{money.hidden ? money.tl(e.amount) : money.tl(-e.amount)}</span>
-                    </button>
-                  </li>
-                );
-              })}
+              {g.items.map((e) => (
+                <ExpenseRow key={e.id} expense={e} category={catById.get(e.categoryId)} meta={shortDate(e.date, today)} onOpen={openEdit} />
+              ))}
             </ul>
           </Card>
         ))

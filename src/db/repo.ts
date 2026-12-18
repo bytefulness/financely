@@ -251,6 +251,7 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
     /** Taksitli alışverişte toplam tutar. */
     amount: Kurus;
     categoryId: string;
+    title?: string;
     note?: string;
     source?: Expense["source"];
     /** Taksit sayısı; 1 ya da verilmezse tek çekim. */
@@ -261,9 +262,10 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
 
   /** Girdiyi satırlara çevirir: tek çekimde bir satır, taksitte her ay için bir satır. */
   function expenseRows(input: ExpenseInput): Expense[] {
+    const title = input.title?.trim() || undefined;
     const note = input.note?.trim() || undefined;
     const count = input.installments ?? 1;
-    const base = { categoryId: input.categoryId, note, source: input.source };
+    const base = { categoryId: input.categoryId, title, note, source: input.source };
     if (count <= 1) return [Expense.parse({ id: uuid(), date: input.date, amount: input.amount, ...base })];
     let parts: Kurus[];
     try {
@@ -297,7 +299,7 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
     });
   }
 
-  async function updateExpense(id: string, patch: Partial<Pick<Expense, "date" | "amount" | "categoryId" | "note">>) {
+  async function updateExpense(id: string, patch: Partial<Pick<Expense, "date" | "amount" | "categoryId" | "title" | "note">>) {
     return db.transaction("rw", [db.categories, db.expenses], async () => {
       const current = await getOrThrow(db.expenses, id, "Harcama");
       if (current.installment) throw new RepoError("installmentPlan", "Taksitli harcama plan olarak düzenlenir.");
@@ -397,7 +399,7 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
       let categoryId = r.categoryId;
       const cat = await db.categories.get(categoryId);
       if (!cat || cat.archived) categoryId = OTHER_CATEGORY_ID;
-      const row = Expense.parse({ id: uuid(), date: occ.date, amount: amount ?? r.amount, categoryId, note: r.name, recurringId: r.id });
+      const row = Expense.parse({ id: uuid(), date: occ.date, amount: amount ?? r.amount, categoryId, title: r.name, recurringId: r.id });
       await db.expenses.add(row);
       await db.recurring.update(id, { lastMonth: month });
       return row;

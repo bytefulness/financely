@@ -13,10 +13,10 @@ import { CategoryIcon } from "../../ui/categoryIcons";
 import { ChevronRightIcon, SearchIcon } from "../../ui/icons";
 import { MonthPicker } from "../../ui/MonthPicker";
 import { useMoney } from "../../ui/privacy";
-import { Card, EmptyNote, IconTile, ProgressBar, Segmented, cx, flowTone } from "../../ui/primitives";
+import { Card, EmptyNote, IconTile, ProgressBar, Segmented } from "../../ui/primitives";
 import { useToday } from "../../ui/useToday";
-import { installmentLabel } from "../../domain/installments";
 import { useQuickAdd } from "../quick-add/QuickAdd";
+import { ExpenseRow } from "./ExpenseRow";
 import { SpendChart, type ChartView } from "./SpendChart";
 
 const VIEW_KEY = "finans:chartView";
@@ -208,7 +208,6 @@ export function ExpensesPage({ month, onMonthChange }: { month: MonthKey; onMont
 /** Ayın işlemleri, güne göre gruplu. Dokununca düzenleme açılır. */
 function ExpenseList({ expenses, catById }: { expenses: Expense[]; catById: Map<string, Category> }) {
   const today = useToday();
-  const money = useMoney();
   const { openEdit } = useQuickAdd();
   if (expenses.length === 0) return null;
 
@@ -227,27 +226,9 @@ function ExpenseList({ expenses, catById }: { expenses: Expense[]; catById: Map<
         <div key={g.day} className="flex flex-col">
           <h3 className="pt-3 pb-1 text-label font-bold text-muted">{relativeDay(g.day, today)}</h3>
           <ul>
-            {g.items.map((e) => {
-              const cat = catById.get(e.categoryId);
-              return (
-                <li key={e.id} className="border-b border-line-soft last:border-0">
-                  <button type="button" onClick={() => openEdit(e)} className="flex min-h-[58px] w-full items-center gap-3 text-left">
-                    <IconTile size={38}>
-                      <CategoryIcon icon={cat?.icon ?? "tag"} />
-                    </IconTile>
-                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span className="truncate text-body">{cat?.name ?? "Kategori"}</span>
-                      {(e.note || e.installment) && (
-                        <span className="truncate text-label text-muted">
-                          {[e.installment && installmentLabel(e.installment), e.note].filter(Boolean).join(" · ")}
-                        </span>
-                      )}
-                    </span>
-                    <span className={cx("text-body font-bold", flowTone(-e.amount))}>{money.hidden ? money.tl(e.amount) : money.tl(-e.amount)}</span>
-                  </button>
-                </li>
-              );
-            })}
+            {g.items.map((e) => (
+              <ExpenseRow key={e.id} expense={e} category={catById.get(e.categoryId)} onOpen={openEdit} />
+            ))}
           </ul>
         </div>
       ))}

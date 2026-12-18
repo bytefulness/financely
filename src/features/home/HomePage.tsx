@@ -6,17 +6,16 @@ import { addMonths, toEpochDay } from "../../domain/dates";
 import { useCutoff } from "../../ui/cycle";
 import { budgetRatio, monthlyBudget, monthToDate } from "../../domain/expenses";
 import { greeting, monthFrom, relativeDay } from "../../domain/format";
-import { installmentLabel } from "../../domain/installments";
-import { CategoryIcon } from "../../ui/categoryIcons";
 import { ChevronRightIcon, EyeIcon, EyeOffIcon } from "../../ui/icons";
 import { usePrivacy, useMoney } from "../../ui/privacy";
 import { useProfileName } from "../../ui/profile";
-import { Card, EmptyNote, IconTile, cx, flowTone } from "../../ui/primitives";
+import { Card, EmptyNote, cx } from "../../ui/primitives";
 import { CardCarousel } from "./CardCarousel";
 import { Reminders, UpcomingWeek } from "./HomeCards";
 import { useToday } from "../../ui/useToday";
 import { useAssetSheets } from "../assets/AssetSheets";
 import { useAssets } from "../assets/parts";
+import { ExpenseRow } from "../expenses/ExpenseRow";
 import { useQuickAdd } from "../quick-add/QuickAdd";
 import { PendingPayments } from "../recurring/PendingPayments";
 
@@ -35,7 +34,6 @@ function longDate(day: string): string {
 
 export function HomePage() {
   const today = useToday();
-  const money = useMoney();
   const privacy = usePrivacy();
   const name = useProfileName();
   const view = useAssets();
@@ -139,29 +137,9 @@ export function HomePage() {
           </div>
           {recent && recent.length === 0 && <EmptyNote>Henüz harcama yok. + ile ilk harcamanı ekle.</EmptyNote>}
           <ul>
-            {(recent ?? []).map((e) => {
-              const cat = catById.get(e.categoryId);
-              return (
-                <li key={e.id} className="border-b border-line-soft last:border-0">
-                  <button type="button" onClick={() => openEdit(e)} className="flex min-h-[60px] w-full items-center gap-3 text-left">
-                    <IconTile size={40}>
-                      <CategoryIcon icon={cat?.icon ?? "tag"} />
-                    </IconTile>
-                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span className="truncate text-body">
-                        {cat?.name ?? "Kategori"}
-                        {e.note ? ` · ${e.note}` : ""}
-                      </span>
-                      <span className="truncate text-label text-muted">
-                        {relativeDay(e.date, today)}
-                        {e.installment ? ` · ${installmentLabel(e.installment)}` : ""}
-                      </span>
-                    </span>
-                    <span className={cx("text-body font-bold", flowTone(-e.amount))}>{money.hidden ? money.tl(e.amount) : money.tl(-e.amount)}</span>
-                  </button>
-                </li>
-              );
-            })}
+            {(recent ?? []).map((e) => (
+              <ExpenseRow key={e.id} expense={e} category={catById.get(e.categoryId)} meta={relativeDay(e.date, today)} iconSize={40} onOpen={openEdit} />
+            ))}
           </ul>
         </Card>
       )}

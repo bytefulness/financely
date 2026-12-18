@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { accountView } from "../domain/assets";
 import type { Day } from "../domain/dates";
+import { withRecurringTitle } from "../domain/expenses";
 import { findOversell } from "../domain/gold";
 import { checkPots } from "../domain/pots";
 import { Account, BalanceSnapshot, Category, Expense, GoldPrice, GoldTrade, Movement, Pot, PotAllocation, Recurring } from "../domain/schemas";
@@ -91,6 +92,8 @@ export function parseBackup(input: string | unknown, today: Day): ParseResult {
     return { ok: false, error: `Yedekte geçersiz kayıt var${where ? ` (${where})` : ""}.` };
   }
   const backup = parsed.data;
+  // Başlık alanından önce alınmış yedekler: düzenli ödeme adı notta.
+  backup.data.expenses = backup.data.expenses.map(withRecurringTitle);
   const problem = checkIntegrity(backup.data, today);
   if (problem) return { ok: false, error: problem };
   const counts = Object.fromEntries(TABLES.map((t) => [t, backup.data[t].length])) as Record<Table, number>;

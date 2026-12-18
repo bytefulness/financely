@@ -134,9 +134,10 @@ describe("harcamalar", () => {
     await rejects(repo.addExpense({ date: TODAY, amount: 100, categoryId: crypto.randomUUID() }), "notFound");
   });
 
-  it("boş not saklanmaz, kaynak varsayılan manual", async () => {
-    const e = await repo.addExpense({ date: TODAY, amount: 100, categoryId: OTHER_CATEGORY_ID, note: "   " });
+  it("boş başlık ve not saklanmaz, kaynak varsayılan manual", async () => {
+    const e = await repo.addExpense({ date: TODAY, amount: 100, categoryId: OTHER_CATEGORY_ID, title: "  ", note: "   " });
     const stored = (await db.expenses.get(e.id))!;
+    expect(stored.title).toBeUndefined();
     expect(stored.note).toBeUndefined();
     expect(stored.source).toBe("manual");
   });
@@ -448,7 +449,8 @@ describe("düzenli ödemeler", () => {
     now = "2027-02-10";
     await expect(r.confirmRecurring(rent.id, "2027-02")).rejects.toMatchObject({ code: "recurringOrder" });
     const jan = await r.confirmRecurring(rent.id, "2027-01");
-    expect(jan).toMatchObject({ date: "2027-01-05", amount: TL(20_000), note: "Kira", recurringId: rent.id });
+    expect(jan).toMatchObject({ date: "2027-01-05", amount: TL(20_000), title: "Kira", recurringId: rent.id });
+    expect(jan.note).toBeUndefined();
     await r.skipRecurring(rent.id, "2027-02");
     expect((await db.recurring.get(rent.id))!.lastMonth).toBe("2027-02");
     expect(await db.expenses.where("date").between("2027-01-01", "2027-03-01").count()).toBe(1);
