@@ -115,6 +115,11 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
    düğme klavyeyle seçiliyken durur. Dokunmak, 56 px yukarı kaydırmak ya da Esc fişi geldiği yere geri çeker; az
    sürükleme yerine döner. Odak açılışta fişe gider. Hareket azaltmada yalnızca belirir. Düzenleme ve silmede bildirim
    kalır. Ortada yazıcı ağzı olan sürüm denendi, beğenilmedi. three.js kullanılmadı: Web Animations API + CSS mask.
+   Fiş sesleri (`ui/feedback.ts`, dosyasız): `print` her adımda bant geçiren gürültü (kâğıt hışırtısı) step motorun
+   ~70 Hz kesik itişiyle dalgalanır + kısık motor uğultusu; `cut` kesicinin iki kuru tıkırtısı; ardından onay sesi %70;
+   `whoosh` yalnızca kullanıcı kapatınca (süre dolunca ve geri alınca sessiz). Gürültülü efektler çanların 2,8 kHz
+   süzgecinden geçmez. Seviyeler mevcut seslerle eşit (RMS ≈ 0,02). `renderSound` OfflineAudioContext ile dinleme
+   dosyası üretmeye de yarar.
 
 ## Tasarımdan çıkarılanlar (kalan ekranlar)
 

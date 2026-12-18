@@ -87,13 +87,15 @@ export function Receipt({ data, onClose }: { data: ReceiptData; onClose: () => v
       anims.push(paper.animate(frames, { duration: PRINT_MS, delay: PRINT_DELAY, fill: "backwards" }));
       anims.push(hintRef.current!.animate([{ opacity: 0 }, { opacity: 0, offset: 0.75 }, { opacity: 1 }], { duration: PRINT_DELAY + PRINT_MS + 350 }));
       for (let i = 0; i < PRINT_STEPS; i++) {
-        timers.push(window.setTimeout(() => feedback("tick"), PRINT_DELAY + ((PRINT_MS * 0.9) * i) / PRINT_STEPS));
+        timers.push(window.setTimeout(() => feedback("print"), PRINT_DELAY + ((PRINT_MS * 0.9) * i) / PRINT_STEPS));
       }
       timers.push(
+        // Kâğıt yerine oturunca kesici "çıt" eder, ardından kısık onay sesi.
+        window.setTimeout(() => feedback("cut"), PRINT_DELAY + PRINT_MS * 0.9),
         window.setTimeout(() => {
           printed.current = true;
-          feedback(final);
-        }, PRINT_DELAY + PRINT_MS),
+          feedback(final, 0.7);
+        }, PRINT_DELAY + PRINT_MS + 60),
       );
     }
     return () => {
@@ -102,10 +104,12 @@ export function Receipt({ data, onClose }: { data: ReceiptData; onClose: () => v
     };
   }, [data]);
 
-  const leave = useCallback(() => {
+  /** `byUser`: dokunma, kaydırma ya da Esc; süre dolunca ses çıkmaz, geri alırken de. */
+  const leave = useCallback((byUser = false) => {
     if (leaving.current) return;
     leaving.current = true;
     const reduce = reducedMotion();
+    if (byUser && !reduce) feedback("whoosh");
     const paper = paperRef.current;
     const finish = () => {
       dialogRef.current?.close();
@@ -150,7 +154,7 @@ export function Receipt({ data, onClose }: { data: ReceiptData; onClose: () => v
     const paper = e.currentTarget;
     paper.classList.remove("receipt-dragging");
     swallowClick.current = d.moved;
-    if (d.dy < -SWIPE_PX) return leave();
+    if (d.dy < -SWIPE_PX) return leave(true);
     paper.animate([{ transform: "translateY(0)" }], { duration: 220, easing: "cubic-bezier(.2,.9,.3,1.3)" }).onfinish = () => {
       paper.style.transform = "";
     };
@@ -165,11 +169,11 @@ export function Receipt({ data, onClose }: { data: ReceiptData; onClose: () => v
       aria-label="Harcama kaydedildi"
       onCancel={(e) => {
         e.preventDefault();
-        leave();
+        leave(true);
       }}
       onClick={() => {
         if (swallowClick.current) swallowClick.current = false;
-        else leave();
+        else leave(true);
       }}
       className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden bg-transparent p-0 backdrop:bg-transparent"
     >
@@ -269,7 +273,7 @@ export function Receipt({ data, onClose }: { data: ReceiptData; onClose: () => v
                 {/* Kalan süre: bitince fiş kalkar. */}
                 <span
                   aria-hidden="true"
-                  onAnimationEnd={leave}
+                  onAnimationEnd={() => leave()}
                   style={{ animationDelay: `${PRINT_MS + PRINT_DELAY}ms` }}
                   className="receipt-timer absolute inset-y-0 left-0 w-full bg-white/12"
                 />
@@ -277,7 +281,7 @@ export function Receipt({ data, onClose }: { data: ReceiptData; onClose: () => v
               </button>
             )}
             {!data.token && (
-              <span aria-hidden="true" onAnimationEnd={leave} style={{ animationDelay: `${PRINT_MS + PRINT_DELAY}ms` }} className="receipt-timer h-0" />
+              <span aria-hidden="true" onAnimationEnd={() => leave()} style={{ animationDelay: `${PRINT_MS + PRINT_DELAY}ms` }} className="receipt-timer h-0" />
             )}
           </div>
         </div>
