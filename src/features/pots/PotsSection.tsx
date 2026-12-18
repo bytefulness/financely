@@ -15,14 +15,14 @@ import { undoable } from "../../ui/undoable";
 import { useToday } from "../../ui/useToday";
 import { useLedger } from "../../db/queries";
 import { errorText, useAssetSheets } from "../assets/AssetSheets";
-import { AmountField } from "../assets/parts";
+import { AmountField, ChangePreview } from "../assets/parts";
 
 type PotStyle = Pot["style"];
 const STYLE_CLASS: Record<PotStyle, string> = { dark: "pot-dark", violet: "pot-violet", indigo: "pot-indigo" };
 const STYLE_LABEL: Record<PotStyle, string> = { dark: "Gece", violet: "Mor", indigo: "Lacivert" };
 const KIND_LABEL: Record<Pot["kind"], string> = { saving: "Kumbara", purchase: "Alınacak" };
 
-function PotIcon({ pot, size = 18 }: { pot: Pick<Pot, "kind" | "style">; size?: number }) {
+export function PotIcon({ pot, size = 18 }: { pot: Pick<Pot, "kind" | "style">; size?: number }) {
   if (pot.kind === "purchase") return <TvIcon size={size} />;
   return pot.style === "dark" ? <ShieldIcon size={size} /> : <MountainIcon size={size} />;
 }
@@ -124,10 +124,6 @@ export function PotsSection({ view }: { view: AssetsView }) {
           ))}
         </div>
       )}
-      <p className="-mt-1 flex items-baseline justify-between gap-3 text-label font-medium text-muted">
-        <span>Kumbaralara ayrılmamış bakiye</span>
-        <span className="font-bold text-ink">{money.tl(view.unallocated)}</span>
-      </p>
 
       {archived.length > 0 && (
         <details className="group rounded-card bg-surface px-4 shadow-soft">
@@ -170,7 +166,7 @@ export function PotsSection({ view }: { view: AssetsView }) {
       </Sheet>
 
       <ConfirmSheet open={open?.kind === "archive"} title={`${pot?.name ?? "Kumbara"} arşivlensin mi?`} confirmLabel="Arşivle" onConfirm={archive} onClose={close}>
-        İçindeki {money.tl(pot?.balance ?? 0)} hesapta serbest kalır. Kumbara listeden kalkar; “Arşivdeki kumbaralar”dan geri getirebilirsin.
+        İçindeki {money.tl(pot?.balance ?? 0)} serbest bakiyene döner. Kumbara listeden kalkar; “Arşivdeki kumbaralar”dan geri getirebilirsin.
       </ConfirmSheet>
     </section>
   );
@@ -300,7 +296,7 @@ function PotDetail({
 
   async function save() {
     if (amount === null || amount <= 0) return setError("Tutarı gir.");
-    if (over) return setError(dir === "add" ? "Hesapta bu kadar ayrılmamış para yok." : "Kumbarada bu kadar para yok.");
+    if (over) return setError(dir === "add" ? "Serbest bakiyede bu kadar para yok." : "Kumbarada bu kadar para yok.");
     setBusy(true);
     try {
       const goal = dir === "add" && reachesTarget(pot.balance, pot.balance + amount, pot.target);
@@ -342,7 +338,8 @@ function PotDetail({
     <>
       <PotCard pot={pot} wide />
       <p className="-mt-1 text-label leading-snug font-medium text-muted">
-        Kumbara, hesabındaki paranın bir kısmını bu hedef için ayırır. Para hesapta kalır; ekleyip çıkarınca hesapta hareket olmaz.
+        Kumbara, hesaptaki paranın bir kısmını bu hedef için ayırır. Para hesapta kalır ve kâr payı kazanmaya devam eder; eklediğin tutar
+        yalnızca serbest bakiyenden düşer.
       </p>
       <Segmented
         label="Kumbara işlemi"
@@ -360,7 +357,7 @@ function PotDetail({
       {dir === "add" && free === 0 ? (
         <div className="flex flex-col gap-3 rounded-[20px] bg-accent-soft p-4">
           <span className="flex flex-col gap-1">
-            <span className="text-body font-bold">Hesapta ayrılmamış para yok</span>
+            <span className="text-body font-bold">Serbest bakiye yok</span>
             <span className="text-label leading-snug text-muted">
               Hesaptaki paranın hepsi kumbaralarda ya da henüz bakiye girilmedi. Kumbaraya eklemek için hesaba para yatır ya da güncel bakiyeni gir.
             </span>
@@ -389,11 +386,20 @@ function PotDetail({
       ) : (
         <>
           <AmountField big label={dir === "add" ? "Eklenecek tutar" : "Çıkarılacak tutar"} value={text} onChange={setText} />
-          <p className={cx("-mt-1 text-label leading-snug font-medium", over ? "text-[#c2364b]" : "text-muted")}>
-            {dir === "add"
-              ? `Hesapta kumbaralara ayrılmamış ${money.tl(free)} var; buradan eklenir.`
-              : `Kumbarada ${money.tl(pot.balance)} var; çıkan tutar hesapta serbest kalır.`}
-          </p>
+          {over ? (
+            <p className="-mt-1 text-label leading-snug font-semibold text-negative">
+              {dir === "add" ? `Serbest bakiyende ${money.tl(free)} var; en fazla bu kadar eklenebilir.` : `Kumbarada ${money.tl(pot.balance)} var.`}
+            </p>
+          ) : (
+            <ChangePreview
+              rows={(() => {
+                const k = amount !== null && amount > 0 ? amount : 0;
+                const potRow = { label: pot.name, from: pot.balance, to: pot.balance + (dir === "add" ? k : -k) };
+                const freeRow = { label: "Serbest bakiye", from: free, to: free + (dir === "add" ? -k : k) };
+                return dir === "add" ? [freeRow, potRow] : [potRow, freeRow];
+              })()}
+            />
+          )}
           {error && <ErrorText>{error}</ErrorText>}
           <PrimaryButton onClick={save} disabled={busy}>
             {dir === "add" ? "Kumbaraya ekle" : "Kumbaradan çıkar"}
@@ -425,7 +431,7 @@ function PotDetail({
                   <span className="truncate text-body">{recordLabel(a)}</span>
                   <span className="text-label text-muted">{shortDate(a.date, today)}</span>
                 </span>
-                <span className={cx("text-body font-bold", a.amount > 0 ? "text-accent-ink" : "text-ink")}>{money.delta(a.amount)}</span>
+                <span className={cx("text-body font-bold", a.amount > 0 ? "text-accent-ink" : "text-negative")}>{money.delta(a.amount)}</span>
                 <button
                   type="button"
                   onClick={() => void removeRecord(a)}

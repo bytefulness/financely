@@ -12,6 +12,7 @@ import { BackHeader, ChoiceChip, EmptyNote, cx } from "../../ui/primitives";
 import { toast } from "../../ui/Toast";
 import { undoable } from "../../ui/undoable";
 import { useToday } from "../../ui/useToday";
+import { PotIcon } from "../pots/PotsSection";
 import { useAssets } from "./parts";
 
 /** Tam bir ayı kapsayan dönem "Kasım getirisi", diğerleri "dönem getirisi". */
@@ -20,15 +21,18 @@ function periodTitle(p: PeriodReturn): string {
   return whole ? `${monthName(monthOf(p.start))} getirisi` : "dönem getirisi";
 }
 
-type Filter = "all" | "dep" | "out" | "snap";
+type Filter = "all" | "dep" | "out" | "pot" | "snap";
 type Row = {
   id: string;
-  kind: "dep" | "wd" | "tr" | "snap";
+  kind: "dep" | "wd" | "tr" | "snap" | "pot";
   date: string;
   title: string;
   sub: string;
+  /** Hesaba giren +, çıkan −. Bakiye girişinde bakiye; kumbara kaydında ayrılan (+) / geri alınan (−) tutar. */
   amount: number;
   isSnapshot: boolean;
+  /** Kumbara kaydı için kumbara; arşivdeki kumbaranın kaydı buradan silinmez. */
+  pot?: { kind: "saving" | "purchase"; style: "dark" | "violet" | "indigo"; archived: boolean };
 };
 
 const ICON = { dep: ArrowUpIcon, wd: ArrowDownIcon, tr: TransferIcon, snap: PencilIcon };
@@ -44,6 +48,7 @@ export function AccountPage() {
   const { account } = view;
 
   const potName = new Map(ledger.pots.map((p) => [p.id, p.name]));
+  const potById = new Map(ledger.pots.map((p) => [p.id, p]));
   const drawnByMovement = new Set(ledger.potAllocations.filter((a) => a.movementId && a.amount < 0).map((a) => a.movementId));
   const periodByEnd = new Map(account.periods.map((p) => [p.end, p]));
 
@@ -52,7 +57,7 @@ export function AccountPage() {
     if (m.type === "deposit" && m.accountId === PROFIT_ACCOUNT_ID) {
       rows.push({ id: m.id, kind: "dep", date: m.date, title: "Yatırma", sub: m.potId ? `${potName.get(m.potId) ?? "—"} kumbarasına` : "", amount: m.amount, isSnapshot: false });
     } else if (m.type === "withdraw" && m.accountId === PROFIT_ACCOUNT_ID) {
-      rows.push({ id: m.id, kind: "wd", date: m.date, title: "Çekme", sub: drawnByMovement.has(m.id) ? "kumbaradan" : "ayrılmamış bakiyeden", amount: -m.amount, isSnapshot: false });
+      rows.push({ id: m.id, kind: "wd", date: m.date, title: "Çekme", sub: drawnByMovement.has(m.id) ? "kumbaradan" : "serbest bakiyeden", amount: -m.amount, isSnapshot: false });
     } else if (m.type === "transfer" && (m.fromAccountId === PROFIT_ACCOUNT_ID || m.toAccountId === PROFIT_ACCOUNT_ID)) {
       const out = m.fromAccountId === PROFIT_ACCOUNT_ID;
       const detail = m.goldGrams && m.pricePerGram ? `${formatGrams(m.goldGrams)} × ${money.tl(m.pricePerGram)}` : "";
@@ -63,10 +68,32 @@ export function AccountPage() {
     const p = periodByEnd.get(s.date);
     rows.push({ id: s.id, kind: "snap", date: s.date, title: "Bakiye girişi", sub: p ? `${periodTitle(p)} ${p.profit < 0 ? money.delta(p.profit, { decimals: 0 }) : money.tl(p.profit)}` : "", amount: s.balance, isSnapshot: true });
   }
+  // Elle yapılan kumbara ekle/çıkar kayıtları. Hesapta para hareketi değildir (tutar gri); yatırma/çekime
+  // bağlı olanlar zaten o hareketin satırında görünür.
+  for (const a of ledger.potAllocations) {
+    const pot = potById.get(a.potId);
+    if (a.movementId || !pot || pot.accountId !== PROFIT_ACCOUNT_ID || a.date > today) continue;
+    rows.push({
+      id: a.id,
+      kind: "pot",
+      date: a.date,
+      title: a.amount > 0 ? "Kumbaraya ayrıldı" : "Kumbaradan serbest bırakıldı",
+      sub: pot.archived ? `${pot.name} · arşivde` : pot.name,
+      amount: a.amount,
+      isSnapshot: false,
+      pot: { kind: pot.kind, style: pot.style, archived: pot.archived },
+    });
+  }
   rows.sort((a, b) => (a.date === b.date ? (a.isSnapshot ? -1 : 1) : a.date < b.date ? 1 : -1));
 
   const shown = rows.filter((r) =>
-    filter === "all" ? true : filter === "dep" ? r.kind === "dep" : filter === "out" ? r.kind === "wd" || r.kind === "tr" : r.kind === "snap",
+    filter === "all"
+      ? true
+      : filter === "dep"
+        ? r.kind === "dep"
+        : filter === "out"
+          ? r.kind === "wd" || r.kind === "tr"
+          : r.kind === filter,
   );
 
   const month = account.month;
@@ -74,7 +101,11 @@ export function AccountPage() {
     if (!deleting) return;
     try {
       const row = deleting;
-      await undoable(() => (row.isSnapshot ? repo.deleteSnapshot(row.id) : repo.deleteMovement(row.id)), `${row.title} silindi`, "remove");
+      await undoable(
+        () => (row.isSnapshot ? repo.deleteSnapshot(row.id) : row.kind === "pot" ? repo.deleteAllocation(row.id) : repo.deleteMovement(row.id)),
+        row.kind === "pot" ? "Kumbara kaydı silindi" : `${row.title} silindi`,
+        "remove",
+      );
     } catch (e) {
       toast(e instanceof RepoError || (e instanceof Error && e.name === "PotInvariantError") ? e.message : "Silinemedi", "error");
     }
@@ -117,6 +148,7 @@ export function AccountPage() {
             ["all", "Tümü"],
             ["dep", "Yatırma"],
             ["out", "Çıkış"],
+            ["pot", "Kumbara"],
             ["snap", "Bakiye"],
           ] as const
         ).map(([v, l]) => (
@@ -132,18 +164,20 @@ export function AccountPage() {
           const m = monthOf(r.date);
           const head = m !== lastMonth;
           lastMonth = m;
-          const Icon = ICON[r.kind];
+          const Icon = r.kind === "pot" ? null : ICON[r.kind];
+          const neutral = r.isSnapshot || r.kind === "pot";
+          const locked = r.pot?.archived === true;
           return (
             <div key={r.id} className="flex flex-col">
               {head && <h2 className="pt-3 pb-1 text-label font-bold text-muted">{monthLabel(m)}</h2>}
               <button
                 type="button"
-                onClick={() => setDeleting(r)}
-                aria-label={`${r.title}, ${shortDate(r.date, today)}. Silmek için dokun.`}
+                onClick={() => (locked ? toast("Arşivdeki kumbaranın kayıtları silinemez.", "error") : setDeleting(r))}
+                aria-label={`${r.title}, ${r.sub ? `${r.sub}, ` : ""}${shortDate(r.date, today)}.${locked ? "" : " Silmek için dokun."}`}
                 className="flex min-h-[60px] items-center gap-3 border-b border-line-soft text-left last:border-0"
               >
-                <span className={cx("flex size-[38px] flex-none items-center justify-center rounded-[13px]", r.isSnapshot ? "bg-bg text-muted" : "bg-accent-soft text-accent")}>
-                  <Icon size={17} strokeWidth={2} />
+                <span className={cx("flex size-[38px] flex-none items-center justify-center rounded-[13px]", neutral ? "bg-bg text-muted" : "bg-accent-soft text-accent")}>
+                  {r.pot ? <PotIcon pot={r.pot} size={17} /> : Icon && <Icon size={17} strokeWidth={2} />}
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="text-body">{r.title}</span>
@@ -152,8 +186,8 @@ export function AccountPage() {
                     {r.sub && ` · ${r.sub}`}
                   </span>
                 </span>
-                <span className={cx("text-body font-bold", r.kind === "dep" ? "text-accent-ink" : r.isSnapshot ? "text-muted" : "text-ink")}>
-                  {r.isSnapshot ? money.tl(r.amount) : money.hidden ? money.tl(r.amount) : money.delta(r.amount)}
+                <span className={cx("flex-none text-body font-bold", neutral ? "text-muted" : r.amount > 0 ? "text-accent-ink" : "text-negative")}>
+                  {r.isSnapshot || r.kind === "pot" || money.hidden ? money.tl(Math.abs(r.amount)) : money.delta(r.amount)}
                 </span>
               </button>
             </div>
@@ -161,10 +195,14 @@ export function AccountPage() {
         })}
       </section>
 
-      <ConfirmSheet open={deleting !== null} title={`${deleting?.title ?? ""} silinsin mi?`} confirmLabel="Sil" onConfirm={remove} onClose={() => setDeleting(null)}>
+      <ConfirmSheet open={deleting !== null} title={deleting?.kind === "pot" ? "Kumbara kaydı silinsin mi?" : `${deleting?.title ?? ""} silinsin mi?`} confirmLabel="Sil" onConfirm={remove} onClose={() => setDeleting(null)}>
         {deleting?.isSnapshot
           ? "Bakiye girişi silinince oranlar ve tahmini bakiye yeniden hesaplanır."
-          : "Bağlı altın işlemi ve kumbara ayırmaları da silinir; oranlar yeniden hesaplanır."}
+          : deleting?.kind === "pot"
+            ? deleting.amount > 0
+              ? `${money.tl(deleting.amount)} ${deleting.sub} kumbarasından çıkar, serbest bakiyene döner. Hesap bakiyesi değişmez.`
+              : `${money.tl(-deleting.amount)} yeniden ${deleting.sub} kumbarasına ayrılır. Hesap bakiyesi değişmez.`
+            : "Bağlı altın işlemi ve kumbara ayırmaları da silinir; oranlar yeniden hesaplanır."}
       </ConfirmSheet>
     </div>
   );

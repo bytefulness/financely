@@ -11,7 +11,7 @@ import { ChoiceChip, ErrorText, IconTile, PrimaryButton, Segmented, cx } from ".
 import { Sheet } from "../../ui/Sheet";
 import { undoable } from "../../ui/undoable";
 import { useToday } from "../../ui/useToday";
-import { AmountField, PotDrawPicker, parseGrams, suggestDraws, useAssets } from "./parts";
+import { AmountField, ChangePreview, PotDrawPicker, parseGrams, suggestDraws, useAssets, type ChangeRow } from "./parts";
 
 type MovementType = "deposit" | "withdraw" | "transfer";
 type GoldTab = "price" | "buy" | "sell";
@@ -128,6 +128,21 @@ function MovementForm({ initial, initialPotId, onDone }: { initial: MovementType
     };
   }, [outflow, amount, date, pots]);
 
+  // Kaydetmeden önce hesap bakiyesinin ve serbest/kumbara tutarının ne olacağı. Seçilen günü bir bakiye
+  // girişi kapsıyorsa güncel bakiye değişmez; o durumda önizleme yanıltacağından gösterilmez.
+  const preview: ChangeRow[] = [];
+  if (view && amount && amount > 0 && !coveredBy) {
+    const balance = view.account.balance;
+    const free = Math.max(0, view.unallocated);
+    const pot = potId ? pots.find((p) => p.id === potId) : undefined;
+    const inflow = type === "deposit" || (type === "transfer" && direction === "fromGold");
+    preview.push({ label: "Hesap bakiyesi", from: balance, to: balance + (inflow ? amount : -amount) });
+    if (type === "deposit" && pot) preview.push({ label: pot.name, from: pot.balance, to: pot.balance + amount });
+    else if (type === "withdraw" && source === "pot") {
+      if (pot) preview.push({ label: pot.name, from: pot.balance, to: pot.balance - amount });
+    } else preview.push({ label: "Serbest bakiye", from: free, to: inflow ? free + amount : free - (amount - shortfall) });
+  }
+
   async function save() {
     setError(null);
     if (!amount || amount <= 0) return setError(type === "transfer" ? "Gram ve gram fiyatını gir." : "Tutarı gir.");
@@ -166,7 +181,7 @@ function MovementForm({ initial, initialPotId, onDone }: { initial: MovementType
         options={[
           { value: "deposit", label: "Yatır" },
           { value: "withdraw", label: "Çek" },
-          { value: "transfer", label: "Aktar" },
+          { value: "transfer", label: "Altın" },
         ]}
       />
 
@@ -194,7 +209,7 @@ function MovementForm({ initial, initialPotId, onDone }: { initial: MovementType
           <div role="radiogroup" aria-label="Nereden düşülsün?" className="flex flex-col rounded-[18px] border border-line">
             {(
               [
-                ["unallocated", "Ayrılmamış bakiye", view ? money.tl(view.unallocated) : ""],
+                ["unallocated", "Serbest bakiye", view ? money.tl(Math.max(0, view.unallocated)) : ""],
                 ["pot", "Bir kumbaradan", ""],
               ] as const
             ).map(([v, label, right], i) => (
@@ -258,11 +273,13 @@ function MovementForm({ initial, initialPotId, onDone }: { initial: MovementType
       {shortfall > 0 && outflow && (
         <>
           <p className="text-label font-semibold text-ink">
-            Ayrılmamış bakiye yetmiyor; {money.tl(shortfall)} kumbaralardan düşülecek.
+            Serbest bakiye yetmiyor; {money.tl(shortfall)} kumbaralardan düşülecek.
           </p>
           <PotDrawPicker key={shortfall} shortfall={shortfall} pots={pots} draws={draws} onChange={setDraws} />
         </>
       )}
+
+      <ChangePreview rows={preview} />
 
       <div className="flex gap-2">
         <DateChip value={date} onChange={setDate} />
@@ -384,7 +401,7 @@ function GoldForm({ initial, onDone }: { initial: GoldTab; onDone: () => void })
       <p className="text-label leading-snug font-medium text-muted">
         {tab === "price"
           ? "Bütün hesaplarda son girilen fiyat kullanılır."
-          : "Hesaptan bağımsız alım/satım (ör. elden altın). Hesaptan altın almak için Aktar'ı kullan."}
+          : "Hesaptan bağımsız alım/satım (ör. elden altın). Hesaptaki parayla altın almak için hesap kartındaki Altın düğmesini kullan."}
       </p>
       <div className="flex gap-2">
         <DateChip value={date} onChange={setDate} />

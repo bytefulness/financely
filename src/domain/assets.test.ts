@@ -46,6 +46,16 @@ describe("assetsView", () => {
     expect(v.unallocated).toBe(v.account.balance - TL(5_000));
   });
 
+  it("tahminde bakiye aşağı yuvarlanır: serbest + kumbaralarda = ekrandaki bakiye", () => {
+    for (const day of ["2026-12-02", "2026-12-09", "2026-12-17", "2026-12-31"]) {
+      const x = assetsView(ledger, A, day);
+      if (x.account.estimate.status !== "estimated") throw new Error("tahmin bekleniyordu");
+      expect(x.account.balance).toBeLessThanOrEqual(x.account.estimate.balance);
+      expect(x.account.balance % 100).toBe(0);
+      expect(x.unallocated + x.allocated).toBe(x.account.balance);
+    }
+  });
+
   it("boş defter", () => {
     const e = assetsView({ snapshots: [], movements: [], goldTrades: [], goldPrices: [], pots: [], potAllocations: [] }, A, "2026-12-17");
     expect(e.account.hasSnapshot).toBe(false);

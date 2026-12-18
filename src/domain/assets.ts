@@ -49,12 +49,13 @@ export function accountView(l: LedgerData, accountId: string, today: Day): Accou
     snaps.filter((s) => s.date <= today),
     flows,
   );
-  // Tahmin kuruş hassasiyetinde değildir: tam liraya yuvarlanır.
+  // Tahmin kuruş hassasiyetinde değildir: tam liraya AŞAĞI yuvarlanır. Ayrılmamış (serbest) tutar da
+  // aşağı yuvarlandığından ekranda "serbest + kumbaralarda = bakiye" toplamı tutar.
   const balance =
     estimate.status === "empty"
       ? flows.reduce((s, f) => s + f.amount, 0)
       : estimate.status === "estimated"
-        ? Math.round(estimate.balance / 100) * 100
+        ? Math.floor(estimate.balance / 100) * 100
         : estimate.balance;
 
   const thisMonth = monthOf(today);

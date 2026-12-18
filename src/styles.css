@@ -16,6 +16,8 @@
   --color-accent-ink: #5b3fe0;
   --color-accent-soft: #f1edff;
   --color-gold: #ffd98a;
+  /* Para çıkışı (banka uygulamalarındaki gibi): girişler accent-ink, çıkışlar negative. */
+  --color-negative: #c2364b;
 
   /* Köşeler */
   --radius-card-lg: 28px;

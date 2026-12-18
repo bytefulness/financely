@@ -76,6 +76,33 @@ export function parseGrams(text: string): number | null {
   return g > 0 ? Math.round(g * 10_000) / 10_000 : null;
 }
 
+export type ChangeRow = { label: string; from: Kurus; to: Kurus };
+
+/** İşlem kaydedilmeden önce etkilenen tutarların önce → sonra hali. */
+export function ChangePreview({ rows }: { rows: ChangeRow[] }) {
+  const money = useMoney();
+  if (rows.length === 0) return null;
+  return (
+    <dl className="flex flex-col gap-1.5 rounded-[18px] bg-bg px-3.5 py-3" aria-label="İşlemden sonra">
+      {rows.map((r) => (
+        <div key={r.label} className="flex items-baseline justify-between gap-3 text-label">
+          <dt className="min-w-0 truncate font-medium text-muted">{r.label}</dt>
+          <dd className="flex flex-none items-baseline gap-1.5 font-semibold text-muted">
+            {r.from !== r.to && (
+              <>
+                <span>{money.tl(r.from)}</span>
+                <span aria-hidden="true">→</span>
+                <span className="sr-only">yeni tutar</span>
+              </>
+            )}
+            <span className="text-[13px] font-bold text-ink">{money.tl(r.to)}</span>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 /** Açığı büyükten küçüğe kumbaralardan karşılayan öneri. */
 export function suggestDraws(shortfall: Kurus, pots: PotView[]): PotDraw[] {
   let left = shortfall;
