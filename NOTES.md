@@ -107,6 +107,12 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
    Satırlar ortak `features/expenses/ExpenseRow.tsx`: başlık + tutar (tutar daralmaz), alt satırda tarih · kategori
    (başlık varsa) · taksit, not en fazla 2 satır gri kutuda. Eski kayıtlarda düzenli ödeme adı nottaydı; sürüm 3 ve
    yedekten geri yükleme bunu başlığa taşır (`withRecurringTitle`), elle yazılmış notlar not olarak kalır.
+20. Fiş (`features/quick-add/Receipt.tsx`): yeni harcamada bildirim yerine ekranın üstündeki yazıcı ağzından fiş basılır
+   (4 adımda kesik kesik, her adımda `tick`, sonunda `success`/bütçe eşiğinde `warn`). Fişte tarih (bugünse saat), başlık,
+   kategori, not (3 satır), taksit, toplam, bütçe uyarısı ve altta "Geri al" (`undoLog.track` + `undoToken`; `undoable`
+   bildirim çıkardığı için burada doğrudan). Geri al düğmesindeki çubuk kalan süre (5 sn); fare üstündeyken ya da odak
+   fişteyken durur. Fişe dokununca yırtılıp düşer. Sayfayı kilitlemez. Hareket azaltmada yalnızca belirir. Düzenleme ve
+   silmede bildirim kalır. three.js kullanılmadı: Web Animations API + CSS mask (tırtıklı kenar) yetiyor, paket büyümüyor.
 
 ## Tasarımdan çıkarılanlar (kalan ekranlar)
 

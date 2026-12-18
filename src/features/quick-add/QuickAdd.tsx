@@ -1,10 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ZodError } from "zod";
-import { RepoError, repo } from "../../db";
+import { RepoError, repo, undoLog } from "../../db";
 import { useCategories, useExpensesBetween } from "../../db/queries";
 import { periodOf, periodRange, periodStartDay } from "../../domain/cycle";
 import { useCutoff } from "../../ui/cycle";
-import { budgetCrossing, monthlyBudget, totalOf } from "../../domain/expenses";
+import { budgetCrossing, expenseTitle, monthlyBudget, totalOf } from "../../domain/expenses";
 import { INSTALLMENT_OPTIONS, splitInstallments } from "../../domain/installments";
 import { formatTL } from "../../domain/money";
 import { EXPENSE_NOTE_MAX, EXPENSE_TITLE_MAX, type Expense } from "../../domain/schemas";
@@ -17,6 +17,7 @@ import { ErrorText, PrimaryButton, cx } from "../../ui/primitives";
 import { Sheet } from "../../ui/Sheet";
 import { undoable } from "../../ui/undoable";
 import { useToday } from "../../ui/useToday";
+import { Receipt, type ReceiptData } from "./Receipt";
 
 type QuickAddApi = { openNew: () => void; openEdit: (e: Expense) => void };
 const Ctx = createContext<QuickAddApi | null>(null);
@@ -33,6 +34,8 @@ export function QuickAddProvider({ children }: { children: ReactNode }) {
   const openNew = useCallback(() => setState((s) => ({ open: true, editing: null, key: s.key + 1 })), []);
   const openEdit = useCallback((e: Expense) => setState((s) => ({ open: true, editing: e, key: s.key + 1 })), []);
   const close = useCallback(() => setState((s) => ({ ...s, open: false })), []);
+  const [receipt, setReceipt] = useState<ReceiptData | null>(null);
+  const closeReceipt = useCallback(() => setReceipt(null), []);
   const api = useMemo(() => ({ openNew, openEdit }), [openNew, openEdit]);
 
   return (
@@ -43,8 +46,9 @@ export function QuickAddProvider({ children }: { children: ReactNode }) {
         onClose={close}
         title={state.editing ? (state.editing.installment ? "Taksitli harcamayı düzenle" : "Harcamayı düzenle") : "Harcama ekle"}
       >
-        <QuickAddForm key={state.key} editing={state.editing} onDone={close} />
+        <QuickAddForm key={state.key} editing={state.editing} onDone={close} onReceipt={setReceipt} />
       </Sheet>
+      {receipt && <Receipt key={receipt.id} data={receipt} onClose={closeReceipt} />}
     </Ctx.Provider>
   );
 }
@@ -55,7 +59,18 @@ function shortName(name: string): string {
   return first.length >= 8 ? first.replace(/l[ae]r$/u, "") : first;
 }
 
-function QuickAddForm({ editing, onDone }: { editing: Expense | null; onDone: () => void }) {
+let receiptSeq = 0;
+
+function QuickAddForm({
+  editing,
+  onDone,
+  onReceipt,
+}: {
+  editing: Expense | null;
+  onDone: () => void;
+  /** Yeni harcamada bildirim yerine fiş basılır. */
+  onReceipt: (r: ReceiptData) => void;
+}) {
   const today = useToday();
   const categories = useCategories();
   const active = useMemo(() => (categories ?? []).filter((c) => !c.archived), [categories]);
@@ -109,9 +124,30 @@ function QuickAddForm({ editing, onDone }: { editing: Expense | null; onDone: ()
       const thisMonth = splitInstallments(kurus, count)[0]!;
       const crossing = budgetCrossing(before, before + thisMonth, monthlyBudget(categories ?? []));
       const full = { ...input, installments: count, cutoff };
-      const saved = (editing ? "Harcama güncellendi" : "Harcama kaydedildi") + (count > 1 ? ` · ${count} taksit` : "");
+      if (!editing) {
+        // Yeni harcama: bildirim yerine fiş; "Geri al" fişin altında.
+        const { token } = await undoLog.track(() => repo.addExpense(full));
+        const cat = active.find((c) => c.id === selected);
+        const parts = count > 1 ? splitInstallments(kurus, count) : null;
+        onReceipt({
+          id: ++receiptSeq,
+          title: expenseTitle(input, cat?.name),
+          category: input.title ? (cat?.name ?? null) : null,
+          icon: cat?.icon ?? "tag",
+          note: input.note,
+          date,
+          today,
+          amount: kurus,
+          installments: parts ? { count, first: parts[0]!, rest: parts[1]! } : null,
+          crossing,
+          token,
+        });
+        onDone();
+        return;
+      }
+      const saved = "Harcama güncellendi" + (count > 1 ? ` · ${count} taksit` : "");
       await undoable(
-        () => (editing ? repo.replaceExpense(editing.id, full) : repo.addExpense(full)),
+        () => repo.replaceExpense(editing.id, full),
         crossing === "over" ? `${saved} · aylık bütçe aşıldı` : crossing === "near" ? `${saved} · bütçenin %90'ı doldu` : saved,
         crossing ? "warn" : "success",
       );

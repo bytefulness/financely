@@ -216,6 +216,35 @@
   }
 }
 
+/* Fiş: alt kenar tırtıklı (yırtılmış kâğıt). Gölge maskelenmesin diye dış kutuda drop-shadow. */
+.receipt-paper {
+  --zig: 7px;
+  mask:
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / calc(2 * var(--zig)) 100%;
+}
+
+/* Fişin kalan süresi; bitince fiş kalkar (animationend). */
+@keyframes receipt-timer {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+.receipt-timer {
+  transform-origin: left;
+  animation: receipt-timer 5s linear both;
+}
+.receipt:focus-within .receipt-timer {
+  animation-play-state: paused;
+}
+@media (hover: hover) {
+  .receipt:hover .receipt-timer {
+    animation-play-state: paused;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .skeleton {
     animation: none;
