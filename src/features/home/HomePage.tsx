@@ -13,7 +13,7 @@ import { usePrivacy, useMoney } from "../../ui/privacy";
 import { useProfileName } from "../../ui/profile";
 import { Card, EmptyNote, IconTile, cx, flowTone } from "../../ui/primitives";
 import { CardCarousel } from "./CardCarousel";
-import { AllowanceCard, Reminders, UpcomingWeek } from "./HomeCards";
+import { Reminders, UpcomingWeek } from "./HomeCards";
 import { useToday } from "../../ui/useToday";
 import { useAssetSheets } from "../assets/AssetSheets";
 import { useAssets } from "../assets/parts";
@@ -103,8 +103,6 @@ export function HomePage() {
           { id: "worth", label: "Net varlık", content: <WorthCard /> },
         ]}
       />
-
-      {!firstRun && <AllowanceCard today={today} />}
 
       <PendingPayments today={today} />
 
