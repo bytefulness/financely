@@ -48,6 +48,15 @@ export type UpcomingPeriod = {
 export const UPCOMING_PERIODS = 6;
 
 /**
+ * Dönem sonu tahmini: bugüne kadar harcanan + dönem bitmeden çıkacaklar (işlenmemiş ve
+ * onay bekleyen düzenli ödemeler, ileri tarihli taksitler). Çıkacak bir şey yoksa null.
+ */
+export function periodForecast(spent: Kurus, current: UpcomingPeriod | undefined): { pending: Kurus; total: Kurus } | null {
+  if (!current || current.total <= 0) return null;
+  return { pending: current.total, total: spent + current.total };
+}
+
+/**
  * Bu dönemden başlayarak `count` dönem. Bu dönemde yalnızca bugünden sonra çıkacaklar
  * ve onay bekleyen düzenli ödemeler (vadesi geçmiş olsa da) yer alır. `expenses`
  * içinden yalnızca bugünden sonraki tarihliler alınır.

@@ -441,6 +441,33 @@ describe("düzenli ödemeler", () => {
   });
   const category = async () => (await db.categories.orderBy("order").first())!.id;
 
+  it("eklerken bu ayki ödeme de yazılabilir: vade gününe harcama, sıradaki ay gelecek ay", async () => {
+    const cat = await category();
+    const rent = await r.addRecurring({ name: "Kira", amount: TL(20_000), categoryId: cat, day: 5, auto: false }, { includeThisMonth: true });
+    expect(rent).toMatchObject({ startMonth: "2026-12", lastMonth: "2026-12" });
+    const rows = await db.expenses.filter((e) => e.recurringId === rent.id).toArray();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ date: "2026-12-05", amount: TL(20_000), title: "Kira", categoryId: cat });
+    // Vadesi gelmemiş ödemede seçenek bir şey yazmaz.
+    const later = await r.addRecurring({ name: "Fatura", amount: TL(900), categoryId: cat, day: 25, auto: false }, { includeThisMonth: true });
+    expect(later).toMatchObject({ startMonth: "2026-12", lastMonth: null });
+    expect(await db.expenses.count()).toBe(1);
+  });
+
+  it("önceden eklenmiş ödemede atlanan bu ay sonradan yazılır, bir kez", async () => {
+    const cat = await category();
+    const rent = await r.addRecurring({ name: "Kira", amount: TL(20_000), categoryId: cat, day: 5, auto: false });
+    expect(rent.startMonth).toBe("2027-01");
+    const updated = await r.updateRecurring(rent.id, { amount: TL(21_000) }, { includeThisMonth: true });
+    expect(updated).toMatchObject({ startMonth: "2026-12", lastMonth: "2026-12", amount: TL(21_000) });
+    await r.updateRecurring(rent.id, { name: "Ev kirası" }, { includeThisMonth: true });
+    const rows = await db.expenses.filter((e) => e.recurringId === rent.id).toArray();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ date: "2026-12-05", amount: TL(21_000) });
+    now = "2027-01-06";
+    expect(await r.confirmRecurring(rent.id, "2027-01")).toMatchObject({ date: "2027-01-05", title: "Ev kirası" });
+  });
+
   it("vadesi geçmiş ay gelecek aydan başlar; vadesi gelince beklemeye girer ve eklenir", async () => {
     const rent = await r.addRecurring({ name: "Kira", amount: TL(20_000), categoryId: await category(), day: 5, auto: false });
     expect(rent.startMonth).toBe("2027-01");

@@ -4,7 +4,7 @@ import { useCategories, useExpensesBetween, useFirstExpenseDay, useRecurring } f
 import { monthlyTotal } from "../../domain/recurring";
 import { periodOf, periodRange } from "../../domain/cycle";
 import { addDays, addMonths, type MonthKey } from "../../domain/dates";
-import { upcomingPeriods } from "../../domain/upcoming";
+import { periodForecast, upcomingPeriods } from "../../domain/upcoming";
 import { periodSpan, useCutoff } from "../../ui/cycle";
 import { budgetRatio, categoryTotals, dailyBuckets, monthlyBudget, monthlyBuckets, totalOf, weeklyBuckets } from "../../domain/expenses";
 import { monthName, percentWithSuffix, relativeDay } from "../../domain/format";
@@ -55,7 +55,8 @@ export function ExpensesPage({ month, onMonthChange }: { month: MonthKey; onMont
   const firstDay = useFirstExpenseDay();
   const recurring = useRecurring();
   const future = useExpensesBetween(addDays(today, 1), periodRange(addMonths(thisMonth, 1), cutoff).to);
-  const nextPeriod = recurring && future ? upcomingPeriods(recurring, future, today, cutoff, 2)[1] : undefined;
+  const upcoming = recurring && future ? upcomingPeriods(recurring, future, today, cutoff, 2) : undefined;
+  const nextPeriod = upcoming?.[1];
 
   const catById = useMemo(() => new Map((categories ?? []).map((c) => [c.id, c])), [categories]);
   const total = totalOf(expenses ?? []);
@@ -70,6 +71,8 @@ export function ExpensesPage({ month, onMonthChange }: { month: MonthKey; onMont
         ? weeklyBuckets(expenses ?? [], month, today, cutoff)
         : monthlyBuckets(history ?? [], month, today, cutoff, MONTHS_SHOWN);
   const isCurrent = month === thisMonth;
+  // Bu dönemde: harcanan (bugüne kadar) + dönem bitmeden çıkacaklar.
+  const forecast = isCurrent ? periodForecast(totalOf((expenses ?? []).filter((e) => e.date <= today)), upcoming?.[0]) : null;
 
   const rows = useMemo(() => {
     const totals = categoryTotals(expenses ?? []);
@@ -107,6 +110,12 @@ export function ExpensesPage({ month, onMonthChange }: { month: MonthKey; onMont
               {span && <span className="block text-[11px] opacity-90">{span}</span>}
             </span>
             <span className="text-[32px] leading-none font-extrabold tracking-[-0.03em]">{money.tl(total)}</span>
+            {forecast && (
+              <span className="mt-1 text-label font-semibold opacity-80">
+                <span className="whitespace-nowrap">{cutoff ? "Dönem sonu" : "Ay sonu"} ≈ {money.tl(forecast.total)}</span>{" "}
+                <span className="whitespace-nowrap">· +{money.tl(forecast.pending)} ödenecek</span>
+              </span>
+            )}
           </div>
           <Link
             to="/harcamalar/rapor/$ay"

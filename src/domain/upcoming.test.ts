@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Expense, Recurring } from "./schemas";
-import { upcomingPeriods } from "./upcoming";
+import { periodForecast, upcomingPeriods } from "./upcoming";
 
 const T = "2026-12-17";
 const rec = (over: Partial<Recurring>): Recurring => ({
@@ -22,6 +22,15 @@ const exp = (id: string, date: string, amount: number, installment?: { index: nu
   categoryId: "c2",
   source: "manual",
   ...(installment ? { installment: { planId: "p", total: amount * installment.count, ...installment } } : {}),
+});
+
+describe("dönem sonu tahmini", () => {
+  it("harcanan + dönem bitmeden çıkacaklar; çıkacak yoksa null", () => {
+    const p = { period: "2026-12", from: "2026-12-01", to: "2026-12-31", items: [], recurringTotal: 0, installmentTotal: 0 } as const;
+    expect(periodForecast(10_000, { ...p, items: [], total: 4_000 })).toEqual({ pending: 4_000, total: 14_000 });
+    expect(periodForecast(10_000, { ...p, items: [], total: 0 })).toBeNull();
+    expect(periodForecast(10_000, undefined)).toBeNull();
+  });
 });
 
 describe("gelecek ödemeler", () => {

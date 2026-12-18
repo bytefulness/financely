@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { ZodError } from "zod";
 import { RepoError, repo } from "../../db";
-import { useCategories, useRecurringHistory } from "../../db/queries";
-import { shortDate } from "../../domain/format";
+import { useCategories, useExpensesBetween, useRecurringHistory } from "../../db/queries";
+import { monthOf } from "../../domain/dates";
+import { monthName, shortDate } from "../../domain/format";
+import { fold } from "../../domain/search";
 import { formatTL, parseTL } from "../../domain/money";
-import { dueDate, firstMonth, nextMonth } from "../../domain/recurring";
+import { dueDate, firstMonth, nextMonth, skippedThisMonth } from "../../domain/recurring";
 import type { Recurring } from "../../domain/schemas";
 import { CategoryIcon } from "../../ui/categoryIcons";
 import { ErrorText, FieldLabel, PrimaryButton, Switch, cx, flowTone } from "../../ui/primitives";
@@ -120,6 +122,7 @@ function RecurringForm({
   onDelete: (r: Recurring) => void;
 }) {
   const today = useToday();
+  const money = useMoney();
   const categories = useCategories();
   const active = (categories ?? []).filter((c) => !c.archived);
   const [name, setName] = useState(recurring?.name ?? preset?.name ?? "");
@@ -130,17 +133,34 @@ function RecurringForm({
   const [error, setError] = useState<string | null>(null);
   const selected = categoryId ?? active[0]?.id ?? null;
 
+  // Bu ayın vadesi geçmişse ödeme gelecek aydan başlar; bu ayki ödeme istenirse yazılır.
+  // Bu ay aynı tutarda ya da aynı adda bir harcama varsa (elle girilmiş olabilir) kapalı gelir.
+  const month = monthOf(today);
+  const startMonth = recurring ? recurring.startMonth : firstMonth(day, today);
+  const skipped = skippedThisMonth(startMonth, day, today);
+  const monthExpenses = useExpensesBetween(`${month}-01`, today);
+  const k = parseTL(amount);
+  const match = skipped
+    ? (monthExpenses ?? []).find(
+        // Başka bir düzenli ödemeden gelenler sayılmaz; yalnızca elle girilmiş olabilecekler.
+        (e) => !e.recurringId && ((k !== null && e.amount === k) || (name.trim() !== "" && fold(e.title ?? e.note ?? "") === fold(name))),
+      )
+    : undefined;
+  const [includePref, setIncludePref] = useState<boolean | null>(null);
+  const includeThisMonth = skipped && (includePref ?? !match);
+
   async function save() {
     const trimmed = name.trim();
     if (!trimmed) return setError("Ad boş olamaz (ör. Kira, Netflix).");
-    const k = parseTL(amount);
     if (k === null || k <= 0) return setError("Tutarı ₺20.000 ya da 20000 gibi yaz.");
     if (!selected) return setError("Bir kategori seç.");
     const input = { name: trimmed, amount: k, categoryId: selected, day, auto };
+    const opts = { includeThisMonth };
+    const saved = recurring ? "Düzenli ödeme güncellendi" : "Düzenli ödeme eklendi";
     try {
       await undoable(
-        () => (recurring ? repo.updateRecurring(recurring.id, input) : repo.addRecurring(input)),
-        recurring ? "Düzenli ödeme güncellendi" : "Düzenli ödeme eklendi",
+        () => (recurring ? repo.updateRecurring(recurring.id, input, opts) : repo.addRecurring(input, opts)),
+        includeThisMonth ? `${saved} · ${monthName(month)} ödemesi harcamalara yazıldı` : saved,
         "success",
       );
       onDone();
@@ -187,10 +207,36 @@ function RecurringForm({
       </div>
 
       <DayPicker day={day} onChange={setDay} />
-      <p className="-mt-2 flex items-center gap-1.5 rounded-[14px] bg-accent-soft px-3.5 py-2.5 text-[13px] font-semibold text-accent-ink">
-        {recurring ? "Sıradaki ödeme" : "İlk ödeme"}: {shortDate(dueDate(recurring ? nextMonth(recurring) : firstMonth(day, today), day), today)}
+      <p className="-mt-2 flex flex-wrap items-center gap-x-1.5 rounded-[14px] bg-accent-soft px-3.5 py-2.5 text-[13px] font-semibold text-accent-ink">
+        {includeThisMonth ? (
+          <>
+            Bu ay: {shortDate(dueDate(month, day), today)} · sıradaki: {shortDate(dueDate(startMonth, day), today)}
+          </>
+        ) : (
+          <>
+            {recurring ? "Sıradaki ödeme" : "İlk ödeme"}: {shortDate(dueDate(recurring ? nextMonth(recurring) : startMonth, day), today)}
+          </>
+        )}
         {day > 28 && <span className="font-medium text-muted">· kısa aylarda ayın son günü</span>}
       </p>
+      {skipped && (
+        <div className="-mt-1 flex items-center justify-between gap-3 rounded-[16px] border border-line px-3.5 py-3">
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <span className="text-body font-bold">Bu ayki ödeme de eklensin</span>
+            <span className="text-label leading-snug text-muted">
+              {includeThisMonth
+                ? `${monthName(month)} ödemesi ${shortDate(dueDate(month, day), today)} tarihiyle harcamalara yazılır.`
+                : `${monthName(month)} ödemesi yazılmaz; daha önce elle girdiysen kapalı bırak.`}
+              {match && (
+                <span className="mt-0.5 block font-semibold text-[#7A4B00]">
+                  Bu ay {money.tl(match.amount)} tutarında “{match.title ?? match.note ?? "harcama"}” var; aynıysa kapalı bırak.
+                </span>
+              )}
+            </span>
+          </span>
+          <Switch on={includeThisMonth} onChange={setIncludePref} label="Bu ayki ödeme de eklensin" />
+        </div>
+      )}
 
       <div role="radiogroup" aria-label="Kategori" className="grid grid-cols-4 gap-2">
         {active.map((c) => {

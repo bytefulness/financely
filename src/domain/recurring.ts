@@ -43,6 +43,15 @@ export function pendingOccurrences(r: Pick<Recurring, "startMonth" | "lastMonth"
 }
 
 /**
+ * Ödeme bu aydan sonra başlıyor ama bu ayın vadesi geçmiş: eklenirken bu ay atlanmış
+ * (`firstMonth`). Kullanıcı isterse bu ayın ödemesi sonradan harcama olarak yazılır.
+ */
+export function skippedThisMonth(startMonth: MonthKey, day: number, today: Day): boolean {
+  const month = monthOf(today);
+  return startMonth > month && dueDate(month, day) <= today;
+}
+
+/**
  * Yeni ödemenin ilk ayı: bu ayın vadesi bugün ya da sonraysa bu ay, geçtiyse gelecek ay
  * (geçmiş ödeme muhtemelen elle girilmiştir, iki kez sayılmasın).
  */
