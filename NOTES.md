@@ -97,14 +97,11 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
    Aylık (seçilen dönemle biten 6 dönem). `dailyBuckets`/`monthlyBuckets` kesim gününe uyar. Seçim `localStorage`
    `finans:chartView`. Tutar rengi `flowTone`: gerçekleşmiş hareket satırlarında giriş mor, çıkış (harcamalar dahil)
    kırmızı; toplamlar, bütçe ve planlanan/bekleyen ödemeler renksiz.
-18. Ana ekran kartları (`features/home/HomeCards.tsx`; ilk açılışta gizli). **Bugün harcayabileceğin**
-   (`domain/allowance.ts`): dayanak bütçe, yoksa harcama olan son 3 kapanmış dönemin ortalaması (boş dönemler sayılmaz);
-   kalan = dayanak − dünkü sonuna kadar harcanan − dönem bitmeden çıkacak bilinen ödemeler (`upcomingPeriods` bu dönem:
-   onay bekleyen/gelecek düzenli ödemeler, ileri tarihli taksitler); günlük pay = kalan ÷ bugün dahil kalan gün (tam liraya
-   aşağı); bugünkü harcama günlük paydan düşer. Bugünle birlikte dönem payı bittiyse "payın bitti". **Önümüzdeki 7 gün**:
-   onay beklemeyen düzenli ödemeler ve taksitler (en fazla 4 satır). **Hatırlatmalar** (`domain/reminders.ts`): geçen ayın
-   sonu bir bakiye girişiyle kapsanmıyorsa bakiye; altın varken fiyat 14 günden eskiyse fiyat. Kapatılan bakiye hatırlatması
-   o ay, altın 7 gün görünmez (`localStorage` `finans:dismissed`). Enflasyon/reel getiri kartı istenmedi.
+18. Ana ekran kartları (`features/home/HomeCards.tsx`; ilk açılışta gizli). **Önümüzdeki 7 gün**: onay beklemeyen
+   düzenli ödemeler ve taksitler (en fazla 4 satır). **Hatırlatmalar** (`domain/reminders.ts`): geçen ayın sonu bir
+   bakiye girişiyle kapsanmıyorsa bakiye; altın varken fiyat 14 günden eskiyse fiyat. Kapatılan bakiye hatırlatması o ay,
+   altın 7 gün görünmez (`localStorage` `finans:dismissed`). Günlük harcama payı kartı denendi ve kaldırıldı (kullanıcı
+   bütçe tutmuyor, günlük takip istemiyor); enflasyon/reel getiri kartı istenmedi.
 
 ## Tasarımdan çıkarılanlar (kalan ekranlar)
 

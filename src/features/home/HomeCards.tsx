@@ -2,10 +2,8 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { PROFIT_ACCOUNT_ID } from "../../db";
 import { useCategories, useExpensesBetween, useLedger, useRecurring } from "../../db/queries";
-import { allowanceBasis, AVERAGE_PERIODS, dailyAllowance } from "../../domain/allowance";
 import { periodOf, periodRange } from "../../domain/cycle";
 import { addDays, addMonths, daysBetween, monthOf, type Day } from "../../domain/dates";
-import { monthlyBudget } from "../../domain/expenses";
 import { shortDate } from "../../domain/format";
 import { installmentLabel } from "../../domain/installments";
 import { reminders, type Reminder } from "../../domain/reminders";
@@ -15,13 +13,9 @@ import { CategoryIcon } from "../../ui/categoryIcons";
 import { useCutoff } from "../../ui/cycle";
 import { BankIcon, ChevronRightIcon, CloseIcon, GoldIcon } from "../../ui/icons";
 import { useMoney } from "../../ui/privacy";
-import { Card, IconTile, cx } from "../../ui/primitives";
+import { Card, IconTile } from "../../ui/primitives";
 import { useAssetSheets } from "../assets/AssetSheets";
 import { useAssets } from "../assets/parts";
-
-/** Pay tahmindir: kalan tam liraya aşağı, aşım yukarı yuvarlanır. */
-const floorLira = (k: number) => Math.floor(k / 100) * 100;
-const ceilLira = (k: number) => Math.ceil(k / 100) * 100;
 
 /** "Yarın", "3 gün sonra". */
 function untilText(day: Day, today: Day): string {
@@ -29,86 +23,15 @@ function untilText(day: Day, today: Day): string {
   return n <= 0 ? "Bugün" : n === 1 ? "Yarın" : `${n} gün sonra`;
 }
 
-/** Bu dönemin harcamaları, düzenli ödemeler ve ileri tarihli harcamalar (iki dönem) tek yerden. */
-function usePeriodData(today: Day) {
+/** Düzenli ödemeler ve ileri tarihli harcamalar, bu ve gelecek dönem. */
+function useUpcoming(today: Day) {
   const cutoff = useCutoff();
   const period = periodOf(today, cutoff);
-  const range = periodRange(period, cutoff);
-  const history = useExpensesBetween(periodRange(addMonths(period, -AVERAGE_PERIODS), cutoff).from, range.to);
   const future = useExpensesBetween(addDays(today, 1), periodRange(addMonths(period, 1), cutoff).to);
   const recurring = useRecurring();
   const categories = useCategories();
   const upcoming = recurring && future ? upcomingPeriods(recurring, future, today, cutoff, 2) : undefined;
-  return { cutoff, range, history, upcoming, categories };
-}
-
-/**
- * "Bugün harcayabileceğin": bütçe (yoksa son 3 ayın ortalaması) − harcanan − dönem bitmeden çıkacak
- * bilinen ödemeler, kalan günlere bölünür. Dayanak yoksa (bütçe de geçmiş de yok) çizilmez.
- */
-export function AllowanceCard({ today }: { today: Day }) {
-  const money = useMoney();
-  const { cutoff, range, history, upcoming, categories } = usePeriodData(today);
-  if (!history || !upcoming || !categories) return null;
-  const basis = allowanceBasis(monthlyBudget(categories), history, today, cutoff);
-  if (!basis) return null;
-  const a = dailyAllowance(
-    basis,
-    history.filter((e) => e.date >= range.from),
-    upcoming[0],
-    today,
-    cutoff,
-  );
-  // Bugünkü harcamayla birlikte dönemde kalan; bitti ise günlük pay anlamını yitirir.
-  const leftInPeriod = a.remaining - a.todaySpent;
-  const periodOver = leftInPeriod <= 0;
-  const dayOver = !periodOver && a.leftToday < 0;
-  const used = a.perDay > 0 ? Math.min(1, a.todaySpent / a.perDay) : 1;
-
-  return (
-    <Card className="flex flex-col gap-3 px-[18px] py-4" aria-labelledby="allowance-title">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <h2 id="allowance-title" className="text-[13px] font-semibold text-muted">
-            {periodOver ? "Bu dönemki payın bitti" : dayOver ? "Bugünkü payı aştın" : "Bugün harcayabileceğin"}
-          </h2>
-          <span className={cx("text-[30px] leading-none font-extrabold tracking-[-0.02em]", (periodOver || dayOver) && "text-negative")}>
-            {periodOver ? money.tl(ceilLira(-leftInPeriod)) : dayOver ? money.tl(ceilLira(-a.leftToday)) : money.tl(floorLira(a.leftToday))}
-            {(periodOver || dayOver) && leftInPeriod !== 0 && <span className="ml-1.5 text-[15px] font-bold">fazla</span>}
-          </span>
-        </div>
-        <span className="flex-none rounded-full bg-accent-soft px-2.5 py-1 text-label font-bold text-accent-ink">
-          {basis.kind === "budget" ? "Bütçene göre" : "Ortalamana göre"}
-        </span>
-      </div>
-
-      {!periodOver && (
-        <div className="flex flex-col gap-1.5">
-          <div className="h-1.5 overflow-hidden rounded-full bg-accent-soft" aria-hidden="true">
-            <div className={cx("h-full rounded-full", dayOver ? "bg-negative" : "bg-accent")} style={{ width: `${Math.round(used * 100)}%` }} />
-          </div>
-          <p className="text-label text-muted">
-            Günlük pay {money.tl(a.perDay)} · bugün {money.tl(a.todaySpent)} harcadın
-          </p>
-        </div>
-      )}
-
-      <p className="border-t border-line-soft pt-2.5 text-label leading-snug text-muted">
-        {periodOver
-          ? `Dönem sonuna ${a.daysLeft} gün var. `
-          : `Dönemde ${money.tl(floorLira(Math.max(0, leftInPeriod)))} kaldı · ${a.daysLeft} gün. `}
-        {a.committed > 0 && `Dönem bitmeden çıkacak ${money.tl(a.committed)} ödeme düşüldü. `}
-        {basis.kind === "average" && (
-          <>
-            Bütçe girilmediği için son {basis.periods === 1 ? "ayın" : `${basis.periods} ayın ortalaması`} ({money.tl(basis.amount)}) esas alındı.{" "}
-            <Link to="/harcamalar/kategoriler" className="font-semibold text-accent-ink">
-              Bütçe belirle
-            </Link>
-          </>
-        )}
-      </p>
-    </Card>
-  );
+  return { upcoming, categories };
 }
 
 const UPCOMING_DAYS = 7;
@@ -117,7 +40,7 @@ const UPCOMING_SHOWN = 4;
 /** Önümüzdeki 7 günde çıkacak düzenli ödemeler ve taksitler. Onay bekleyenler "Bekleyen ödemeler"de. */
 export function UpcomingWeek({ today }: { today: Day }) {
   const money = useMoney();
-  const { upcoming, categories } = usePeriodData(today);
+  const { upcoming, categories } = useUpcoming(today);
   if (!upcoming || !categories) return null;
   const until = addDays(today, UPCOMING_DAYS);
   const items = upcoming
