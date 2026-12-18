@@ -107,6 +107,19 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
    Satırlar ortak `features/expenses/ExpenseRow.tsx`: başlık + tutar (tutar daralmaz), alt satırda tarih · kategori
    (başlık varsa) · taksit, not en fazla 2 satır gri kutuda. Eski kayıtlarda düzenli ödeme adı nottaydı; sürüm 3 ve
    yedekten geri yükleme bunu başlığa taşır (`withRecurringTitle`), elle yazılmış notlar not olarak kalır.
+20. Fiş (`features/quick-add/Receipt.tsx`): yeni harcamada bildirim yerine tam ekran fiş (`<dialog showModal>`). Telefonun
+   üst kenarı yazıcı ağzı: fiş ekranın en üstünden 5 adımda kesik kesik basılarak iner (her adımda `tick`, sonunda
+   `success`/bütçe eşiğinde `warn`), arkada sayfa bulanık ve koyu mor. Fişte tarih (bugünse saat), başlık, kategori, not
+   (3 satır), taksit, toplam, bütçe uyarısı ve altta "Geri al" (`undoLog.track` + `undoToken`; `undoable` bildirim
+   çıkardığı için burada doğrudan). Geri al'daki çubuk kalan süre (5 sn); fare fişin üstündeyken, sürüklerken ya da
+   düğme klavyeyle seçiliyken durur. Dokunmak, 56 px yukarı kaydırmak ya da Esc fişi geldiği yere geri çeker; az
+   sürükleme yerine döner. Odak açılışta fişe gider. Hareket azaltmada yalnızca belirir. Düzenleme ve silmede bildirim
+   kalır. Ortada yazıcı ağzı olan sürüm denendi, beğenilmedi. three.js kullanılmadı: Web Animations API + CSS mask.
+   Fiş sesleri (`ui/feedback.ts`, dosyasız): `print` her adımda bant geçiren gürültü (kâğıt hışırtısı) step motorun
+   ~70 Hz kesik itişiyle dalgalanır + kısık motor uğultusu; `cut` kesicinin iki kuru tıkırtısı; ardından onay sesi %70;
+   `whoosh` yalnızca kullanıcı kapatınca (süre dolunca ve geri alınca sessiz). Gürültülü efektler çanların 2,8 kHz
+   süzgecinden geçmez. Seviyeler mevcut seslerle eşit (RMS ≈ 0,02). `renderSound` OfflineAudioContext ile dinleme
+   dosyası üretmeye de yarar.
 
 ## Tasarımdan çıkarılanlar (kalan ekranlar)
 

@@ -6,7 +6,20 @@ import { useSyncExternalStore } from "react";
  * sessiz modda çalmaz ve arka plandaki müziği durdurmaz. Titreşim yalnızca
  * destekleyen cihazlarda (Android); iOS Safari web'e titreşim vermez.
  */
-export type FeedbackKind = "success" | "remove" | "warn" | "celebrate" | "error" | "tick" | "tap";
+export type FeedbackKind =
+  | "success"
+  | "remove"
+  | "warn"
+  | "celebrate"
+  | "error"
+  | "tick"
+  | "tap"
+  /** Fiş: termal yazıcının bir adımlık kâğıt ilerletmesi. */
+  | "print"
+  /** Fiş: kâğıt kesicinin kuru "çıt"ı. */
+  | "cut"
+  /** Fiş: kâğıt geri çekilirken hafif sürtünme. */
+  | "whoosh";
 
 type Note = { f: number; at: number };
 type Sound = { notes: Note[]; dur: number; gain: number };
@@ -38,6 +51,9 @@ const VIBRATION: Record<FeedbackKind, number | number[]> = {
   error: [28, 45, 28],
   tick: 6,
   tap: 5,
+  print: 7,
+  cut: 14,
+  whoosh: 0,
 };
 
 // --- Tercihler (cihazda saklanır, varsayılan açık) ---
@@ -133,12 +149,12 @@ export function installFeedback() {
   });
 }
 
-function bell(c: AudioContext, f: number, t: number, dur: number, gain: number) {
+function bell(c: BaseAudioContext, f: number, t: number, dur: number, gain: number, dest: AudioNode) {
   const env = c.createGain();
   env.gain.setValueAtTime(0.0001, t);
   env.gain.linearRampToValueAtTime(gain, t + 0.012);
   env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  env.connect(out!);
+  env.connect(dest);
   // Temel ton + kısık bir üst ses: çan benzeri, sert olmayan tını.
   for (const [mult, level] of [
     [1, 1],
@@ -158,27 +174,159 @@ function bell(c: AudioContext, f: number, t: number, dur: number, gain: number) 
   }
 }
 
+// --- Fiş yazıcısı efektleri: dosyasız, gürültü + süzgeç + motor titreşimi ---
+
+const noiseCache = new WeakMap<BaseAudioContext, AudioBuffer>();
+
+/** 1 sn beyaz gürültü; bağlam başına bir kez üretilir. */
+function noise(c: BaseAudioContext): AudioBuffer {
+  let buf = noiseCache.get(c);
+  if (buf) return buf;
+  buf = c.createBuffer(1, c.sampleRate, c.sampleRate);
+  const data = buf.getChannelData(0);
+  // Sabit tohumlu üreteç: her seferinde aynı tını.
+  let seed = 22222;
+  for (let i = 0; i < data.length; i++) {
+    seed = (seed * 16807) % 2147483647;
+    data[i] = (seed / 2147483647) * 2 - 1;
+  }
+  noiseCache.set(c, buf);
+  return buf;
+}
+
+function noiseSource(c: BaseAudioContext, t: number, dur: number, offset = 0): AudioBufferSourceNode {
+  const src = c.createBufferSource();
+  src.buffer = noise(c);
+  src.start(t, offset, dur + 0.05);
+  return src;
+}
+
+/** Zarf: hızlı yükselir, `hold` boyunca kalır, `release` içinde söner. */
+function envelope(c: BaseAudioContext, t: number, peak: number, attack: number, hold: number, release: number): GainNode {
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(peak, t + attack);
+  g.gain.setValueAtTime(peak, t + attack + hold);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + attack + hold + release);
+  return g;
+}
+
+/**
+ * Termal yazıcının bir adımı (~0,15 sn): kâğıdın kafa üstünden geçerken çıkardığı
+ * hışırtı (bant geçiren gürültü), step motorun ~70 Hz'lik kesik itişleriyle dalgalanır;
+ * altta motorun kısık uğultusu.
+ */
+function printStep(c: BaseAudioContext, dest: AudioNode, t: number, volume: number) {
+  const dur = 0.15;
+  // Kâğıt hışırtısı.
+  const bp = c.createBiquadFilter();
+  bp.type = "bandpass";
+  bp.frequency.value = 3400;
+  bp.Q.value = 0.9;
+  const hiss = envelope(c, t, 0.09 * volume, 0.006, dur - 0.04, 0.03);
+  // Step motor: hışırtının şiddeti 70 Hz'de açılıp kapanır ("bzzrt").
+  const am = c.createGain();
+  am.gain.value = 0.55;
+  const lfo = c.createOscillator();
+  lfo.type = "square";
+  lfo.frequency.setValueAtTime(64, t);
+  lfo.frequency.linearRampToValueAtTime(74, t + dur);
+  const depth = c.createGain();
+  depth.gain.value = 0.45;
+  lfo.connect(depth).connect(am.gain);
+  noiseSource(c, t, dur, Math.random() * 0.5).connect(bp).connect(am).connect(hiss).connect(dest);
+  lfo.start(t);
+  lfo.stop(t + dur + 0.05);
+  // Motor uğultusu.
+  const motor = c.createOscillator();
+  motor.type = "sawtooth";
+  motor.frequency.setValueAtTime(140, t);
+  motor.frequency.linearRampToValueAtTime(150, t + dur);
+  const mlp = c.createBiquadFilter();
+  mlp.type = "lowpass";
+  mlp.frequency.value = 520;
+  const hum = envelope(c, t, 0.035 * volume, 0.01, dur - 0.04, 0.03);
+  motor.connect(mlp).connect(hum).connect(dest);
+  motor.start(t);
+  motor.stop(t + dur + 0.05);
+}
+
+/** Kesici: iki kısa, kuru tıkırtı ("çıt-çık") ve altında küçük bir tok vuruş. */
+function cutter(c: BaseAudioContext, dest: AudioNode, t: number, volume: number) {
+  for (const [at, peak] of [
+    [0, 0.07],
+    [0.028, 0.045],
+  ] as const) {
+    const hp = c.createBiquadFilter();
+    hp.type = "highpass";
+    hp.frequency.value = 1800;
+    const g = envelope(c, t + at, peak * volume, 0.001, 0.002, 0.018);
+    noiseSource(c, t + at, 0.03, 0.3).connect(hp).connect(g).connect(dest);
+  }
+  const knock = c.createOscillator();
+  knock.type = "sine";
+  knock.frequency.setValueAtTime(420, t);
+  knock.frequency.exponentialRampToValueAtTime(160, t + 0.05);
+  const kg = envelope(c, t, 0.045 * volume, 0.002, 0, 0.06);
+  knock.connect(kg).connect(dest);
+  knock.start(t);
+  knock.stop(t + 0.1);
+}
+
+/** Kâğıdın geri çekilmesi: süzgeci yükselen kısa, yumuşak bir hışırtı. */
+function whoosh(c: BaseAudioContext, dest: AudioNode, t: number, volume: number) {
+  const dur = 0.26;
+  const bp = c.createBiquadFilter();
+  bp.type = "bandpass";
+  bp.Q.value = 1.4;
+  bp.frequency.setValueAtTime(700, t);
+  bp.frequency.exponentialRampToValueAtTime(3200, t + dur);
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(0.11 * volume, t + dur * 0.45);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  noiseSource(c, t, dur, 0.6).connect(bp).connect(g).connect(dest);
+}
+
+type Fx = (c: BaseAudioContext, dest: AudioNode, t: number, volume: number) => void;
+const FX: Partial<Record<FeedbackKind, Fx>> = { print: printStep, cut: cutter, whoosh };
+
+/**
+ * Bir sesi verilen bağlama çizer. Çanlar `bellOut`'tan (yumuşatma süzgeci) geçer; gürültülü
+ * fiş efektleri doğrudan çıkışa gider, yoksa kâğıt hışırtısının tizi kesilir. Dinleme dosyası
+ * üretmek için `OfflineAudioContext` ile de çalışır.
+ */
+export function renderSound(c: BaseAudioContext, kind: FeedbackKind, t: number, volume = 1, bellOut: AudioNode = c.destination) {
+  const fx = FX[kind];
+  if (fx) return fx(c, c.destination, t, volume);
+  const sound = SOUNDS[kind];
+  if (!sound) return;
+  for (const n of sound.notes) bell(c, n.f, t + n.at, sound.dur, sound.gain * volume, bellOut);
+}
+
 const last = new Map<FeedbackKind, number>();
 
-/** Bir olayın sesini çalar ve/veya titreşimini verir; tercihlere uyar, hiç hata fırlatmaz. */
-export function feedback(kind: FeedbackKind) {
+/**
+ * Bir olayın sesini çalar ve/veya titreşimini verir; tercihlere uyar, hiç hata fırlatmaz.
+ * `volume` sesi kısar ya da açar (1 = olağan).
+ */
+export function feedback(kind: FeedbackKind, volume = 1) {
   const now = performance.now();
   // Aynı geri bildirim üst üste binmesin; tuş titreşimi hızlı yazmaya yetişsin.
   if (now - (last.get(kind) ?? -1e9) < (kind === "tap" ? 30 : 120)) return;
   last.set(kind, now);
   try {
-    if (canVibrate && readFlag(HAPTICS_KEY)) navigator.vibrate(VIBRATION[kind]);
+    if (canVibrate && readFlag(HAPTICS_KEY) && VIBRATION[kind]) navigator.vibrate(VIBRATION[kind]);
   } catch {
     /* yok say */
   }
-  const sound = SOUNDS[kind];
-  if (!sound || !readFlag(SOUND_KEY) || document.hidden) return;
+  if (!(SOUNDS[kind] || FX[kind]) || !readFlag(SOUND_KEY) || document.hidden) return;
   try {
     const c = audio();
     if (!c) return;
     if (c.state !== "running") void c.resume();
     const t0 = c.currentTime + 0.01;
-    for (const n of sound.notes) bell(c, n.f, t0 + n.at, sound.dur, sound.gain);
+    renderSound(c, kind, t0, volume, out!);
   } catch {
     /* ses yoksa sessiz geç */
   }
