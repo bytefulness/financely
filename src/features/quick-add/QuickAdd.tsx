@@ -11,6 +11,7 @@ import { EXPENSE_NOTE_MAX, EXPENSE_TITLE_MAX, type Category, type Expense } from
 import { CategoryIcon } from "../../ui/categoryIcons";
 import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { DateChip } from "../../ui/DateChip";
+import { PlusIcon } from "../../ui/icons";
 import { MoneyInput } from "../../ui/MoneyInput";
 import { ErrorText, PrimaryButton, cx } from "../../ui/primitives";
 import { Sheet } from "../../ui/Sheet";
@@ -78,6 +79,9 @@ function QuickAddForm({
   const [date, setDate] = useState(editing?.date ?? today);
   const [title, setTitle] = useState(editing?.title ?? "");
   const [note, setNote] = useState(editing?.note ?? "");
+  // Başlık/not kutusu kapalı başlar: klavye açıkken form tek bakışta sığsın. Düzenlemede
+  // içi doluysa açık gelir.
+  const [detailsOpen, setDetailsOpen] = useState(Boolean(editing?.title || editing?.note));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -180,6 +184,17 @@ function QuickAddForm({
         >
           {count > 1 ? `${count} taksit` : "Taksit"}
         </button>
+        {!detailsOpen && (
+          <button
+            type="button"
+            onClick={() => setDetailsOpen(true)}
+            aria-expanded={false}
+            className="flex h-9 items-center gap-1.5 rounded-full border border-line bg-surface pr-3.5 pl-2.5 text-[13px] font-semibold"
+          >
+            <PlusIcon size={15} />
+            Başlık, not
+          </button>
+        )}
       </div>
       {countOpen && (
         <div role="radiogroup" aria-label="Taksit sayısı" className="-mt-1 flex gap-1.5 overflow-x-auto [scrollbar-width:none]">
@@ -203,13 +218,16 @@ function QuickAddForm({
           ))}
         </div>
       )}
-      <DetailsBox
-        title={title}
-        onTitle={setTitle}
-        note={note}
-        onNote={setNote}
-        fallback={active.find((c) => c.id === selected)?.name ?? "Harcama"}
-      />
+      {detailsOpen && (
+        <DetailsBox
+          autoFocus={!editing?.title && !editing?.note}
+          title={title}
+          onTitle={setTitle}
+          note={note}
+          onNote={setNote}
+          fallback={active.find((c) => c.id === selected)?.name ?? "Harcama"}
+        />
+      )}
 
       {/* Kaydet hep görünsün: sheet uzarsa ya da klavye açıkken altta yapışık kalır. */}
       <div className="sticky bottom-0 z-10 -mx-5 -mt-2 flex flex-col gap-2 bg-surface px-5 pt-2 pb-[max(12px,env(safe-area-inset-bottom))] shadow-[0_-14px_14px_-10px_var(--color-surface)]">
@@ -340,12 +358,15 @@ function CategoryStrip({
  * altında çok satırlı not. İkisi de isteğe bağlı.
  */
 function DetailsBox({
+  autoFocus,
   title,
   onTitle,
   note,
   onNote,
   fallback,
 }: {
+  /** Çipten açıldıysa başlığa odaklan (klavye yazı klavyesine döner). */
+  autoFocus: boolean;
   title: string;
   onTitle: (v: string) => void;
   note: string;
@@ -353,10 +374,26 @@ function DetailsBox({
   fallback: string;
 }) {
   const left = EXPENSE_NOTE_MAX - note.length;
+  const box = useRef<HTMLDivElement>(null);
+  const noteRef = useRef<HTMLTextAreaElement>(null);
+  // Odaklanınca kutu, altta yapışık Kaydet'in arkasında kalmasın: klavye açılıp sheet
+  // kalktıktan sonra görünür alana kaydır (scroll-margin Kaydet çubuğunun payı).
+  const reveal = () => window.setTimeout(() => box.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }), 320);
   return (
-    <div className="flex flex-col rounded-[18px] border border-line bg-surface focus-within:border-accent">
+    <div
+      ref={box}
+      onFocus={reveal}
+      className="flex scroll-mt-4 scroll-mb-28 flex-col rounded-[18px] border border-line bg-surface focus-within:border-accent"
+    >
       <input
         aria-label="Başlık"
+        autoFocus={autoFocus}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            noteRef.current?.focus();
+          }
+        }}
         placeholder={`Başlık · boşsa “${fallback}”`}
         maxLength={EXPENSE_TITLE_MAX}
         value={title}
@@ -367,6 +404,7 @@ function DetailsBox({
       />
       <div className="mx-4 h-px bg-line-soft" aria-hidden="true" />
       <textarea
+        ref={noteRef}
         aria-label="Not"
         placeholder="Not ekle (isteğe bağlı)"
         maxLength={EXPENSE_NOTE_MAX}
