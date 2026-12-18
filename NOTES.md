@@ -120,6 +120,12 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
    `whoosh` yalnızca kullanıcı kapatınca (süre dolunca ve geri alınca sessiz). Gürültülü efektler çanların 2,8 kHz
    süzgecinden geçmez. Seviyeler mevcut seslerle eşit (RMS ≈ 0,02). `renderSound` OfflineAudioContext ile dinleme
    dosyası üretmeye de yarar.
+21. Harcama formunda ekrandaki tuş takımı kaldırıldı (`Keypad`, `amountInput` silindi): tutar `MoneyInput` ile telefonun
+   sayı klavyesini açar (`inputMode="decimal"`, yeni harcamada otomatik odak; iOS odakta klavyeyi açmazsa kutuya dokunmak
+   yeter). Kutu görünmez kopyayla yazı kadar geniştir, ₺ rakamlara yapışık ortada; uzun tutarda yazı küçülür. Enter
+   ("bitti") yalnızca klavyeyi kapatır, kaydetmez. Kategoriler tek satır, yana kayan çipler (tam ad + ikon, kenarlar
+   silik); çipe basmak odağı almaz, klavye açık kalır; düzenlemede seçili çip ortaya kaydırılır. `Sheet` ekran klavyesi
+   açıkken `visualViewport` farkını `--kb` olarak alır ve klavyenin üstüne kalkar (bütün sheet'ler için).
 
 ## Tasarımdan çıkarılanlar (kalan ekranlar)
 
