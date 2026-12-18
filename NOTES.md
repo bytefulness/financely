@@ -126,6 +126,9 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
    ("bitti") yalnızca klavyeyi kapatır, kaydetmez. Kategoriler tek satır, yana kayan çipler (tam ad + ikon, kenarlar
    silik); çipe basmak odağı almaz, klavye açık kalır; düzenlemede seçili çip ortaya kaydırılır. `Sheet` ekran klavyesi
    açıkken `visualViewport` farkını `--kb` olarak alır ve klavyenin üstüne kalkar (bütün sheet'ler için).
+   Başlık/not kutusu kapalı başlar ("+ Başlık, not" çipi; düzenlemede içi doluysa açık): telefonda kutu yapışık Kaydet'in
+   arkasında kalıp görünmüyordu. Çipten açılınca başlığa odaklanır, Enter nota geçer; odakta kutu Kaydet'in üstüne
+   kaydırılır (`scroll-mb-28`, klavye açıldıktan sonra).
 
 ## Tasarımdan çıkarılanlar (kalan ekranlar)
 
