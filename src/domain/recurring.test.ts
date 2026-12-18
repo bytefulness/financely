@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allPending, dueDate, firstMonth, MAX_PENDING, monthStatus, monthlyTotal, nextOccurrence, pendingOccurrences } from "./recurring";
+import { allPending, dueDate, firstMonth, MAX_PENDING, monthStatus, monthlyTotal, nextOccurrence, pendingOccurrences, skippedThisMonth } from "./recurring";
 
 const r = (day: number, startMonth: string, lastMonth: string | null = null) => ({ day, startMonth, lastMonth });
 
@@ -14,6 +14,13 @@ describe("düzenli ödeme takvimi", () => {
     expect(firstMonth(20, "2026-12-17")).toBe("2026-12");
     expect(firstMonth(17, "2026-12-17")).toBe("2026-12");
     expect(firstMonth(5, "2026-12-17")).toBe("2027-01");
+  });
+
+  it("eklenirken atlanan bu ay: vadesi geçmiş ve ödeme gelecek aydan başlıyorsa", () => {
+    expect(skippedThisMonth("2027-01", 5, "2026-12-17")).toBe(true);
+    expect(skippedThisMonth("2027-01", 17, "2026-12-17")).toBe(true);
+    expect(skippedThisMonth("2027-01", 20, "2026-12-17")).toBe(false);
+    expect(skippedThisMonth("2026-12", 5, "2026-12-17")).toBe(false);
   });
 
   it("bekleyenler vadesi gelen aylardır, son işlenen aydan sonra başlar", () => {

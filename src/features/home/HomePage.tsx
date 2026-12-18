@@ -1,8 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import { useMemo, type ReactNode } from "react";
-import { useCategories, useExpensesBetween, useLedger, useRecentExpenses } from "../../db/queries";
+import { useCategories, useExpensesBetween, useLedger, useRecentExpenses, useRecurring } from "../../db/queries";
 import { periodOf, periodRange } from "../../domain/cycle";
-import { addMonths, toEpochDay } from "../../domain/dates";
+import { addDays, addMonths, toEpochDay } from "../../domain/dates";
+import { periodForecast, upcomingPeriods } from "../../domain/upcoming";
 import { useCutoff } from "../../ui/cycle";
 import { budgetRatio, monthlyBudget, monthToDate } from "../../domain/expenses";
 import { greeting, monthFrom, relativeDay } from "../../domain/format";
@@ -190,14 +191,22 @@ function SpendCard({ today }: { today: string }) {
   const expenses = useExpensesBetween(periodRange(addMonths(period, -1), cutoff).from, today);
   const loading = expenses === undefined || categories === undefined;
   const mtd = monthToDate(expenses ?? [], today, cutoff);
+  // Ay sonu tahmini: harcanan + dönem bitmeden çıkacak düzenli ödemeler ve taksitler.
+  const recurring = useRecurring();
+  const future = useExpensesBetween(addDays(today, 1), periodRange(period, cutoff).to);
+  const forecast = recurring && future ? periodForecast(mtd.current, upcomingPeriods(recurring, future, today, cutoff, 1)[0]) : null;
   const budget = monthlyBudget(categories ?? []);
   const ratio = budgetRatio(mtd.current, budget);
   const left = budget !== null ? budget - mtd.current : null;
 
   return (
-    <Link to="/harcamalar" search={{}} className="bank-card card-dark flex flex-col justify-between p-[18px]">
+    <Link
+      to="/harcamalar"
+      search={{}}
+      className={cx("bank-card card-dark flex flex-col justify-between p-[18px]", forecast && !loading && "has-forecast")}
+    >
       <CardTop title={`Harcama · ${MONTH_NAMES[Number(period.slice(5, 7)) - 1]}`} />
-      <div className="flex items-center justify-between">
+      <div className="card-chip-row flex items-center justify-between">
         <span className="card-chip" aria-hidden="true" />
         {mtd.change !== null && !loading && (
           <span className="glass rounded-full px-2.5 py-1 text-[11px] font-bold" title="Önceki ayın aynı günlerine göre">
@@ -205,9 +214,16 @@ function SpendCard({ today }: { today: string }) {
           </span>
         )}
       </div>
-      <AmountOrSkeleton loading={loading} className="text-[32px] leading-none font-extrabold tracking-[-0.03em]">
-        {money.tl(mtd.current)}
-      </AmountOrSkeleton>
+      <div className="flex flex-col gap-1.5">
+        <AmountOrSkeleton loading={loading} className="text-[32px] leading-none font-extrabold tracking-[-0.03em]">
+          {money.tl(mtd.current)}
+        </AmountOrSkeleton>
+        {forecast && !loading && (
+          <span className="truncate text-[12px] font-semibold opacity-80">
+            {cutoff ? "Dönem sonu" : "Ay sonu"} ≈ {money.tl(forecast.total)} · +{money.tl(forecast.pending)} ödenecek
+          </span>
+        )}
+      </div>
       <div className="flex items-end justify-between gap-3">
         {budget !== null && ratio !== null ? (
           <>

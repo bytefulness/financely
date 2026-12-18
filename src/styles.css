@@ -168,6 +168,7 @@
     overflow: hidden;
     aspect-ratio: 1.586;
     border-radius: 24px;
+    container-type: inline-size;
   }
   .bank-card::before {
     content: "";
@@ -251,5 +252,15 @@
 @media (prefers-reduced-motion: reduce) {
   .skeleton {
     animation: none;
+  }
+}
+
+/* Dar kartta (≈330px altı ekran; ölçü kartın içerik genişliği) ay sonu tahminine yer açmak için çip satırı çekilir.
+   utilities katmanında: satırın kendi `flex` sınıfını ezebilmek için. */
+@layer utilities {
+  @container (max-width: 250px) {
+    .has-forecast > .card-chip-row {
+      display: none;
+    }
   }
 }

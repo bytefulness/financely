@@ -1,11 +1,11 @@
 import Dexie, { type Table } from "dexie";
-import { localToday, type Day } from "../domain/dates";
+import { localToday, monthOf, type Day } from "../domain/dates";
 import { findOversell, transferAmount } from "../domain/gold";
 import type { Kurus } from "../domain/money";
 import { allocatedTotal, assertPots, planWithdrawal, potBalances, validateWithdrawalSplit, type PotDraw } from "../domain/pots";
 import { accountFlows, estimateBalance, type Flow } from "../domain/returns";
 import { installmentDates, splitInstallments } from "../domain/installments";
-import { firstMonth, nextMonth, pendingOccurrences, type Occurrence } from "../domain/recurring";
+import { dueDate, firstMonth, nextMonth, pendingOccurrences, skippedThisMonth, type Occurrence } from "../domain/recurring";
 import {
   BalanceSnapshot,
   Category,
@@ -349,9 +349,27 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
   // ───────────────────────── düzenli ödemeler ─────────────────────────
 
   type RecurringInput = Pick<Recurring, "name" | "amount" | "categoryId" | "day" | "auto">;
+  type RecurringOptions = {
+    /**
+     * Bu ayın vadesi geçmiş ve ödeme gelecek aydan başlıyorsa bu ayın ödemesini de vade
+     * gününe harcama olarak yazar (elle girilmediyse kaçmasın).
+     */
+    includeThisMonth?: boolean;
+  };
 
-  /** İlk ay: bu ayın vadesi geçtiyse gelecek ay (geçmiş ödeme iki kez sayılmasın). */
-  async function addRecurring(input: RecurringInput): Promise<Recurring> {
+  /** Atlanan bu ayı harcama olarak yazar; ödemeyi bu aydan başlamış sayar. Satırı yerinde değiştirir. */
+  async function writeSkippedMonth(row: Recurring): Promise<Expense | null> {
+    const month = monthOf(today());
+    if (!skippedThisMonth(row.startMonth, row.day, today())) return null;
+    const expense = Expense.parse({ id: uuid(), date: dueDate(month, row.day), amount: row.amount, categoryId: row.categoryId, title: row.name, recurringId: row.id });
+    await db.expenses.add(expense);
+    row.startMonth = month;
+    if (!row.lastMonth) row.lastMonth = month;
+    return expense;
+  }
+
+  /** İlk ay: bu ayın vadesi geçtiyse gelecek ay (geçmiş ödeme iki kez sayılmasın), `includeThisMonth` değilse. */
+  async function addRecurring(input: RecurringInput, opts: RecurringOptions = {}): Promise<Recurring> {
     const row = Recurring.parse({
       id: uuid(),
       ...input,
@@ -359,19 +377,21 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
       lastMonth: null,
       createdAt: Date.now(),
     });
-    return db.transaction("rw", [db.categories, db.recurring], async () => {
+    return db.transaction("rw", [db.categories, db.recurring, db.expenses], async () => {
       await assertActiveCategory(row.categoryId);
+      if (opts.includeThisMonth) await writeSkippedMonth(row);
       await db.recurring.add(row);
       return row;
     });
   }
 
   /** Gün değişirse işlenmemiş aylar yeni güne göre beklemeye girer; işlenmişler aynı kalır. */
-  async function updateRecurring(id: string, patch: Partial<RecurringInput>): Promise<Recurring> {
-    return db.transaction("rw", [db.categories, db.recurring], async () => {
+  async function updateRecurring(id: string, patch: Partial<RecurringInput>, opts: RecurringOptions = {}): Promise<Recurring> {
+    return db.transaction("rw", [db.categories, db.recurring, db.expenses], async () => {
       const current = await getOrThrow(db.recurring, id, "Düzenli ödeme");
       const row = Recurring.parse({ ...current, ...patch });
       if (row.categoryId !== current.categoryId) await assertActiveCategory(row.categoryId);
+      if (opts.includeThisMonth) await writeSkippedMonth(row);
       await db.recurring.put(row);
       return row;
     });

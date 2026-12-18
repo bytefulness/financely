@@ -56,7 +56,8 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
    Varlık, getiri ve net varlık hesapları takvim ayında kalır (bakiye kuralları ay sonuna bağlı).
 10. Düzenli ödemeler (`recurring` tablosu, Dexie sürüm 2): saklanan tek durum `lastMonth` (en son eklenen/atlanan ay);
    bekleyenler `domain/recurring.ts` ile hesaplanır, aylar sırayla işlenir (`recurringOrder`). Vade günü kısa ayda ayın son
-   günü. Yeni ödemenin bu ayki vadesi geçtiyse gelecek aydan başlar (elle girilmiş ödeme iki kez sayılmasın). "Sormadan ekle"
+   günü. Yeni ödemenin bu ayki vadesi geçtiyse gelecek aydan başlar (elle girilmiş ödeme iki kez sayılmasın); bu ayı da
+   yazmak için formda anahtar var (karar 22). "Sormadan ekle"
    açıksa açılışta ve uygulamaya dönüşte eklenir, değilse ana ekranda "Bekleyen ödemeler"de onay bekler (tutar o ay için
    değiştirilebilir). Harcamada `recurringId` ve başlık = ödeme adı. Ödeme silinince eklenmiş harcamalar kalır; kategorisi
    silinirse "Diğer"e geçer. Yedekte `recurring` isteğe bağlı (eski yedekler açılır).
@@ -129,6 +130,15 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
    Başlık/not kutusu kapalı başlar ("+ Başlık, not" çipi; düzenlemede içi doluysa açık): telefonda kutu yapışık Kaydet'in
    arkasında kalıp görünmüyordu. Çipten açılınca başlığa odaklanır, Enter nota geçer; odakta kutu Kaydet'in üstüne
    kaydırılır (`scroll-mb-28`, klavye açıldıktan sonra).
+22. Düzenli ödemede bu ay: vadesi geçmiş bir ödeme eklenirken (ya da gelecek aydan başlamış bir ödeme bu ay içinde
+   düzenlenirken, `skippedThisMonth`) "Bu ayki ödeme de eklensin" anahtarı çıkar. Açıksa `repo.addRecurring/updateRecurring`
+   aynı işlemde bu ayın vade gününe harcamayı yazar ve `startMonth`/`lastMonth`'u bu aya çeker (`includeThisMonth`; geri
+   alınınca ikisi birlikte döner). Varsayılan açık; bu ay düzenli ödemeden gelmeyen, tutarı ya da başlığı/notu ödeme adıyla
+   aynı bir harcama varsa kapalı ve uyarı gösterilir (elle girilmiş olabilir).
+   Ay sonu tahmini: ana ekrandaki harcama kartında ve Harcamalar'da bu ay seçiliyken "Ay sonu ≈ ₺Y · +₺X ödenecek"
+   (`periodForecast`): harcanan (bugüne kadar) + `upcomingPeriods`'un ilk dönemi (eklenmemiş/gecikmiş düzenli ödemeler ve
+   ileri tarihli taksitler). Ödenecek yoksa satır çıkmaz; hesap kesim günü varsa "Dönem sonu". Kart oranı sabit olduğu için
+   dar kartta (içerik genişliği ≤250px, ≈330px altı ekran) tahmin varken çip satırı gizlenir (`.has-forecast`, container query).
 
 ## Tasarımdan çıkarılanlar (kalan ekranlar)
 
