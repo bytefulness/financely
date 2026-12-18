@@ -7,7 +7,7 @@ import { EMPTY_FILTER, filterExpenses, groupByMonth, isFilterActive, type DatePr
 import { CategoryIcon } from "../../ui/categoryIcons";
 import { CloseIcon, SearchIcon } from "../../ui/icons";
 import { useMoney } from "../../ui/privacy";
-import { BackHeader, Card, ChoiceChip, EmptyNote, IconTile, cx } from "../../ui/primitives";
+import { BackHeader, Card, ChoiceChip, EmptyNote, IconTile, cx, flowTone } from "../../ui/primitives";
 import { useToday } from "../../ui/useToday";
 import { useQuickAdd } from "../quick-add/QuickAdd";
 import { MoneyInput } from "../../ui/MoneyInput";
@@ -138,7 +138,7 @@ export function SearchPage({ params, onChange }: { params: SearchParams; onChang
                         <span className="truncate text-body">{cat?.name ?? "Kategori"}</span>
                         <span className="truncate text-label text-muted">{sub}</span>
                       </span>
-                      <span className="text-body font-bold">{money.hidden ? money.tl(e.amount) : money.tl(-e.amount)}</span>
+                      <span className={cx("text-body font-bold", flowTone(-e.amount))}>{money.hidden ? money.tl(e.amount) : money.tl(-e.amount)}</span>
                     </button>
                   </li>
                 );

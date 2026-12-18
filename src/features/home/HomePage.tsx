@@ -11,7 +11,7 @@ import { CategoryIcon } from "../../ui/categoryIcons";
 import { ChevronRightIcon, EyeIcon, EyeOffIcon } from "../../ui/icons";
 import { usePrivacy, useMoney } from "../../ui/privacy";
 import { useProfileName } from "../../ui/profile";
-import { Card, EmptyNote, IconTile, cx } from "../../ui/primitives";
+import { Card, EmptyNote, IconTile, cx, flowTone } from "../../ui/primitives";
 import { CardCarousel } from "./CardCarousel";
 import { useToday } from "../../ui/useToday";
 import { useAssetSheets } from "../assets/AssetSheets";
@@ -149,7 +149,7 @@ export function HomePage() {
                         {e.installment ? ` · ${installmentLabel(e.installment)}` : ""}
                       </span>
                     </span>
-                    <span className="text-body font-bold">{money.hidden ? money.tl(e.amount) : money.tl(-e.amount)}</span>
+                    <span className={cx("text-body font-bold", flowTone(-e.amount))}>{money.hidden ? money.tl(e.amount) : money.tl(-e.amount)}</span>
                   </button>
                 </li>
               );

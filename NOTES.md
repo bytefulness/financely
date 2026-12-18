@@ -90,6 +90,13 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
    altın aktarımı düğmesi "Altın" (eskiden "Aktar"; kumbaraya "aktarmak"la karışıyordu). Hareketler'de elle yapılan kumbara
    kayıtları gri satır ve "Kumbara" filtresiyle görünür (arşivdeki kumbaranınki silinmez). Tutar renkleri: giriş
    `accent-ink`, çıkış `negative`, hesapta hareket olmayanlar gri.
+16. Kumbara silme (`deletePot`): kumbara ve bütün ayırmaları (harekete bağlılar dahil) silinir, tutarı serbest kalır;
+   hesap hareketleri silinmez, yalnızca `potId` bağı kalkar. Detayda "Düzenle / Arşivle / Sil", arşiv listesinde çöp
+   kutusu; geri alınabilir. Arşivleme geçmişi saklamak isteyenler için kalır.
+17. Harcama grafiği (`SpendChart`): Günlük (dönemin günleri, çubuk; etiket her 7 günde), Haftalık (4 hafta, tahminli),
+   Aylık (seçilen dönemle biten 6 dönem). `dailyBuckets`/`monthlyBuckets` kesim gününe uyar. Seçim `localStorage`
+   `finans:chartView`. Tutar rengi `flowTone`: gerçekleşmiş hareket satırlarında giriş mor, çıkış (harcamalar dahil)
+   kırmızı; toplamlar, bütçe ve planlanan/bekleyen ödemeler renksiz.
 
 ## Tasarımdan çıkarılanlar (kalan ekranlar)
 

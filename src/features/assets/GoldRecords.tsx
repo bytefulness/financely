@@ -6,7 +6,7 @@ import { formatGrams } from "../../domain/money";
 import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { TrashIcon } from "../../ui/icons";
 import { useMoney } from "../../ui/privacy";
-import { Card, EmptyNote } from "../../ui/primitives";
+import { Card, EmptyNote, cx, flowTone } from "../../ui/primitives";
 import { toast } from "../../ui/Toast";
 import { undoable } from "../../ui/undoable";
 import { useToday } from "../../ui/useToday";
@@ -78,7 +78,7 @@ export function GoldRecords() {
                 {r.sub && ` · ${r.sub}`}
               </span>
             </span>
-            <span className={r.kind === "price" ? "text-body font-semibold text-muted" : r.kind === "buy" ? "text-body font-bold text-accent-ink" : "text-body font-bold text-negative"}>
+            <span className={r.kind === "price" ? "text-body font-semibold text-muted" : cx("text-body font-bold", flowTone(r.kind === "buy" ? 1 : -1))}>
               {r.value}
             </span>
             <button

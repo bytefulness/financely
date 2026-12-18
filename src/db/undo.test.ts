@@ -58,6 +58,18 @@ describe("geri al", () => {
     expect(await state()).toEqual(before);
   });
 
+  it("kumbara silme (kayıtlar + hareketlerdeki bağ) geri alınır", async () => {
+    await repo.setBalance({ date: "2026-12-01", balance: TL(10_000) });
+    const pot = await repo.addPot({ name: "Tatil", kind: "saving", target: TL(5_000), style: "violet" });
+    await repo.deposit({ date: TODAY, amount: TL(2_000), potId: pot.id });
+    await repo.allocate({ potId: pot.id, date: TODAY, amount: TL(500) });
+    const before = await state();
+    const del = await undo.track(() => repo.deletePot(pot.id));
+    expect(await db.pots.count()).toBe(0);
+    await undo.undo(del.token!);
+    expect(await state()).toEqual(before);
+  });
+
   it("satır sonradan değiştiyse reddeder ve hiçbir şeye dokunmaz", async () => {
     const e = await repo.addExpense({ date: TODAY, amount: TL(50), categoryId: OTHER_CATEGORY_ID });
     const t = await undo.track(() => repo.updateExpense(e.id, { amount: TL(60) }));

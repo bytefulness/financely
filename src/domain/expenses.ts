@@ -1,5 +1,6 @@
 import { CALENDAR, periodOf, periodRange, type Cutoff } from "./cycle";
 import { addDays, addMonths, daysBetween, monthOf, type Day, type MonthKey } from "./dates";
+import { monthShort } from "./format";
 import type { Kurus } from "./money";
 import type { Category, Expense } from "./schemas";
 
@@ -49,7 +50,46 @@ export function changeRatio(current: Kurus, previous: Kurus): number | null {
 }
 
 export type WeekStatus = "past" | "current" | "future";
-export type WeekBucket = { index: number; label: string; from: Day; to: Day; total: Kurus; status: WeekStatus };
+/** Grafikteki bir dilim (gün, hafta ya da dönem): [from, to] aralığındaki harcamaların toplamı. */
+export type SpendBucket = { index: number; label: string; from: Day; to: Day; total: Kurus; status: WeekStatus };
+export type WeekBucket = SpendBucket;
+
+function bucketStatus(from: Day, to: Day, today: Day): WeekStatus {
+  return today > to ? "past" : today >= from ? "current" : "future";
+}
+
+function sumBetween(expenses: readonly ExpenseLike[], from: Day, to: Day): Kurus {
+  let total = 0;
+  for (const e of expenses) if (e.date >= from && e.date <= to) total += e.amount;
+  return total;
+}
+
+/** Dönemin her günü; etiket ayın günü ("14"). */
+export function dailyBuckets(expenses: readonly ExpenseLike[], period: MonthKey, today: Day, cutoff: Cutoff = CALENDAR): SpendBucket[] {
+  const range = periodRange(period, cutoff);
+  const days = daysBetween(range.from, range.to) + 1;
+  const totals = new Map<Day, Kurus>();
+  for (const e of expenses) if (e.date >= range.from && e.date <= range.to) totals.set(e.date, (totals.get(e.date) ?? 0) + e.amount);
+  return Array.from({ length: days }, (_, i) => {
+    const day = addDays(range.from, i);
+    return { index: i, label: String(Number(day.slice(8))), from: day, to: day, total: totals.get(day) ?? 0, status: bucketStatus(day, day, today) };
+  });
+}
+
+/** `period` ile biten `count` dönem (kesim gününe uyar); etiket ayın kısa adı. */
+export function monthlyBuckets(
+  expenses: readonly ExpenseLike[],
+  period: MonthKey,
+  today: Day,
+  cutoff: Cutoff = CALENDAR,
+  count = 6,
+): SpendBucket[] {
+  return Array.from({ length: count }, (_, i) => {
+    const m = addMonths(period, i - count + 1);
+    const { from, to } = periodRange(m, cutoff);
+    return { index: i, label: monthShort(m), from, to, total: sumBetween(expenses, from, to), status: bucketStatus(from, to, today) };
+  });
+}
 
 /** Dönemin 1–7, 8–14, 15–21 ve 22–son günleri (takvim ayında ayın günleri). Devam eden hafta "current". */
 export function weeklyBuckets(expenses: readonly ExpenseLike[], period: MonthKey, today: Day, cutoff: Cutoff = CALENDAR): WeekBucket[] {
@@ -57,10 +97,7 @@ export function weeklyBuckets(expenses: readonly ExpenseLike[], period: MonthKey
   const starts = [0, 7, 14, 21].map((n) => addDays(range.from, n));
   return starts.map((from, i) => {
     const to = i < 3 ? addDays(starts[i + 1]!, -1) : range.to;
-    const status: WeekStatus = today > to ? "past" : today >= from ? "current" : "future";
-    let total = 0;
-    for (const e of expenses) if (e.date >= from && e.date <= to) total += e.amount;
-    return { index: i, label: `${i + 1}. hf`, from, to, total, status };
+    return { index: i, label: `${i + 1}. hf`, from, to, total: sumBetween(expenses, from, to), status: bucketStatus(from, to, today) };
   });
 }
 

@@ -7,7 +7,7 @@ import { formatTL, parseTL } from "../../domain/money";
 import { dueDate, firstMonth, nextMonth } from "../../domain/recurring";
 import type { Recurring } from "../../domain/schemas";
 import { CategoryIcon } from "../../ui/categoryIcons";
-import { ErrorText, FieldLabel, PrimaryButton, Switch, cx } from "../../ui/primitives";
+import { ErrorText, FieldLabel, PrimaryButton, Switch, cx, flowTone } from "../../ui/primitives";
 import { Sheet } from "../../ui/Sheet";
 import { undoable } from "../../ui/undoable";
 import { MoneyInput } from "../../ui/MoneyInput";
@@ -80,7 +80,7 @@ function History({ id }: { id: string }) {
         {rows.slice(0, 6).map((e) => (
           <li key={e.id} className="flex h-9 items-center justify-between border-b border-line-soft text-[13px] last:border-0">
             <span className="text-muted">{shortDate(e.date, today)}</span>
-            <span className="font-semibold">{money.tl(e.amount)}</span>
+            <span className={cx("font-semibold", flowTone(-e.amount))}>{money.hidden ? money.tl(e.amount) : money.tl(-e.amount)}</span>
           </li>
         ))}
       </ul>

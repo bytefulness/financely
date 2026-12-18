@@ -709,6 +709,25 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
     });
   }
 
+  /**
+   * Kumbarayı bütün kayıtlarıyla siler; içindeki tutar serbest bakiyeye döner (ayırmaların toplamı
+   * kumbaranın tutarıdır, hepsi gidince toplam ayrılan o kadar azalır). Hesap hareketleri silinmez,
+   * yalnızca kumbara bağları (`potId`) kalkar. Arşivdeki kumbara da silinebilir.
+   */
+  async function deletePot(id: string) {
+    return db.transaction("rw", moneyTables, async () => {
+      const pot = await getOrThrow(db.pots, id, "Kumbara");
+      await db.potAllocations.where("potId").equals(id).delete();
+      await db.movements
+        .filter((m) => m.type !== "transfer" && m.potId === id)
+        .modify((m) => {
+          if (m.type !== "transfer") m.potId = null;
+        });
+      await db.pots.delete(id);
+      await checkPots(pot.accountId);
+    });
+  }
+
   /** Arşivdeki kumbarayı boş olarak geri getirir. */
   async function unarchivePot(id: string) {
     return db.transaction("rw", db.pots, async () => {
@@ -768,6 +787,7 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
     allocate,
     archivePot,
     deleteAllocation,
+    deletePot,
     unarchivePot,
   };
 }
