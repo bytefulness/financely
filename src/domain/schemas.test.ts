@@ -15,7 +15,13 @@ describe("Expense", () => {
     expect(Expense.safeParse({ ...base, date: "17.12.2026" }).success).toBe(false);
     expect(Expense.safeParse({ ...base, amount: 10.5 }).success).toBe(false);
     expect(Expense.safeParse({ ...base, amount: 0 }).success).toBe(false);
-    expect(Expense.safeParse({ ...base, note: "x".repeat(141) }).success).toBe(false);
+  });
+
+  it("başlık 60, not 500 karakteri geçemez; not çok satırlı olabilir", () => {
+    const base = { id: id(1), date: "2026-12-17", amount: 100, categoryId: id(2) };
+    expect(Expense.safeParse({ ...base, title: "x".repeat(60), note: "a\nb".padEnd(500, "c") }).success).toBe(true);
+    expect(Expense.safeParse({ ...base, title: "x".repeat(61) }).success).toBe(false);
+    expect(Expense.safeParse({ ...base, note: "x".repeat(501) }).success).toBe(false);
   });
 });
 

@@ -11,6 +11,21 @@ import type { Category, Expense } from "./schemas";
 
 type ExpenseLike = Pick<Expense, "date" | "amount" | "categoryId">;
 
+/** Listede gösterilecek ad: başlık, yoksa kategori adı. */
+export function expenseTitle(e: Pick<Expense, "title">, categoryName: string | undefined): string {
+  return e.title || categoryName || "Harcama";
+}
+
+/**
+ * Başlık alanından önceki kayıtlar: düzenli ödemeden gelen harcamada ödeme adı nota
+ * yazılırdı. Onu başlığa taşır; elle yazılmış notlara dokunmaz.
+ */
+export function withRecurringTitle<T extends Pick<Expense, "title" | "note" | "recurringId">>(e: T): T {
+  if (!e.recurringId || e.title || !e.note) return e;
+  const { note, ...rest } = e;
+  return { ...rest, title: note } as T;
+}
+
 export function inMonth<T extends ExpenseLike>(expenses: readonly T[], month: MonthKey): T[] {
   return expenses.filter((e) => monthOf(e.date) === month);
 }

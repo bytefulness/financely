@@ -76,7 +76,7 @@ export function UpcomingWeek({ today }: { today: Day }) {
 
 function UpcomingRow({ item, cat, today }: { item: UpcomingItem; cat: Category | undefined; today: Day }) {
   const money = useMoney();
-  const title = item.kind === "recurring" ? item.name : item.note || cat?.name || "Harcama";
+  const title = item.kind === "recurring" ? item.name : item.title || cat?.name || "Harcama";
   const kind = item.kind === "recurring" ? (item.auto ? "Düzenli · otomatik" : "Düzenli") : item.kind === "installment" ? installmentLabel(item) : "İleri tarihli";
   return (
     <li className="flex min-h-[58px] items-center gap-3 border-b border-line-soft last:border-0">

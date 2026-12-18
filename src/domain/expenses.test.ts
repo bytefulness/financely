@@ -14,6 +14,8 @@ import {
   weeklyBuckets,
   dailyBuckets,
   monthlyBuckets,
+  expenseTitle,
+  withRecurringTitle,
 } from "./expenses";
 import { dateChipLabel, greeting, monthFrom, monthIn, monthLabel, monthShortIn, percentWithSuffix, relativeDay, shortDate } from "./format";
 
@@ -229,5 +231,21 @@ describe("kesim dönemiyle", () => {
     expect(isMonthClosed("2026-12", "2026-12-15", 14)).toBe(true);
     expect(isFutureMonth("2027-01", "2026-12-17", 14)).toBe(false);
     expect(isFutureMonth("2027-02", "2026-12-17", 14)).toBe(true);
+  });
+});
+
+describe("başlık", () => {
+  it("başlık yoksa kategori adı, o da yoksa 'Harcama'", () => {
+    expect(expenseTitle({ title: "Migros" }, "Market")).toBe("Migros");
+    expect(expenseTitle({}, "Market")).toBe("Market");
+    expect(expenseTitle({}, undefined)).toBe("Harcama");
+  });
+
+  it("eski kayıt: düzenli ödemenin notu başlığa taşınır, elle yazılmış not kalır", () => {
+    expect(withRecurringTitle({ recurringId: "r", note: "Kira" })).toEqual({ recurringId: "r", title: "Kira" });
+    const manual = { note: "Çay" };
+    expect(withRecurringTitle(manual)).toBe(manual);
+    const done = { recurringId: "r", title: "Kira", note: "Ocak" };
+    expect(withRecurringTitle(done)).toBe(done);
   });
 });

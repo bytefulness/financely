@@ -58,9 +58,9 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
    bekleyenler `domain/recurring.ts` ile hesaplanır, aylar sırayla işlenir (`recurringOrder`). Vade günü kısa ayda ayın son
    günü. Yeni ödemenin bu ayki vadesi geçtiyse gelecek aydan başlar (elle girilmiş ödeme iki kez sayılmasın). "Sormadan ekle"
    açıksa açılışta ve uygulamaya dönüşte eklenir, değilse ana ekranda "Bekleyen ödemeler"de onay bekler (tutar o ay için
-   değiştirilebilir). Harcamada `recurringId` ve not = ödeme adı. Ödeme silinince eklenmiş harcamalar kalır; kategorisi
+   değiştirilebilir). Harcamada `recurringId` ve başlık = ödeme adı. Ödeme silinince eklenmiş harcamalar kalır; kategorisi
    silinirse "Diğer"e geçer. Yedekte `recurring` isteğe bağlı (eski yedekler açılır).
-11. Harcama arama (`/harcamalar/ara`, `domain/search.ts`): metin notta ve kategori adında, Türkçe harf ve büyük/küçük
+11. Harcama arama (`/harcamalar/ara`, `domain/search.ts`): metin başlıkta, notta ve kategori adında, Türkçe harf ve büyük/küçük
    harf duyarsız (`fold`), kelimelerin hepsi geçmeli; kategori (çoklu), tutar aralığı (ters girilirse yer değişir), tarih
    ön ayarı (Tümü / 30 gün / 3 ay / bu yıl). Filtre adreste (`q, k, min, max, d`; tutarlar kuruş). Gelecek taksitler
    sonuçta yok. Sonuçlar aylara bölünür; ilk 200 satır çizilir, sayı ve toplam hepsinden.
@@ -102,6 +102,11 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
    bakiye girişiyle kapsanmıyorsa bakiye; altın varken fiyat 14 günden eskiyse fiyat. Kapatılan bakiye hatırlatması o ay,
    altın 7 gün görünmez (`localStorage` `finans:dismissed`). Günlük harcama payı kartı denendi ve kaldırıldı (kullanıcı
    bütçe tutmuyor, günlük takip istemiyor); enflasyon/reel getiri kartı istenmedi.
+19. Harcama başlığı ve notu (Dexie sürüm 3): `title` (≤ 60, isteğe bağlı; boşsa listede kategori adı, `expenseTitle`) ve
+   `note` (≤ 500, çok satırlı). Formda ikisi tek kutuda: üstte başlık, altında textarea; Kaydet sheet'in altına yapışık.
+   Satırlar ortak `features/expenses/ExpenseRow.tsx`: başlık + tutar (tutar daralmaz), alt satırda tarih · kategori
+   (başlık varsa) · taksit, not en fazla 2 satır gri kutuda. Eski kayıtlarda düzenli ödeme adı nottaydı; sürüm 3 ve
+   yedekten geri yükleme bunu başlığa taşır (`withRecurringTitle`), elle yazılmış notlar not olarak kalır.
 
 ## Tasarımdan çıkarılanlar (kalan ekranlar)
 

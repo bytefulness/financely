@@ -146,14 +146,14 @@ function Split({ label, value }: { label: string; value: string }) {
 
 function Row({ item, cat }: { item: UpcomingItem; cat: Category | undefined }) {
   const money = useMoney();
-  const title = item.kind === "recurring" ? item.name : item.note || cat?.name || "Harcama";
+  const title = item.kind === "recurring" ? item.name : item.title || cat?.name || "Harcama";
   const sub =
     item.kind === "recurring"
       ? item.overdue
         ? "Düzenli · onay bekliyor"
         : `Düzenli${item.auto ? " · otomatik" : ""}`
       : item.kind === "installment"
-        ? `${installmentLabel(item)}${item.note && cat ? ` · ${cat.name}` : ""}`
+        ? `${installmentLabel(item)}${item.title && cat ? ` · ${cat.name}` : ""}`
         : "İleri tarihli";
   return (
     <li className="flex min-h-[60px] items-center gap-3 border-b border-line-soft last:border-0">

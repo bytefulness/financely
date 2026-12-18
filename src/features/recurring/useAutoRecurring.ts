@@ -15,7 +15,7 @@ export function useAutoRecurring() {
         // Eklenecek bir şey yoksa sessiz kalır; eklenirse bildirim geri alınabilir.
         const { result: added, token } = await undoLog.track(() => repo.runAutoRecurring());
         if (!token) return;
-        const text = added.length === 1 ? `${added[0]!.note ?? "Düzenli ödeme"} eklendi` : `${added.length} düzenli ödeme eklendi`;
+        const text = added.length === 1 ? `${added[0]!.title ?? "Düzenli ödeme"} eklendi` : `${added.length} düzenli ödeme eklendi`;
         toast(text, "success", { label: "Geri al", run: () => void undoToken(token) });
       } catch {
         /* sonraki açılışta yeniden denenir */

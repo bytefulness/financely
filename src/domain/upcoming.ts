@@ -29,11 +29,11 @@ export type UpcomingItem =
       date: Day;
       amount: Kurus;
       categoryId: string;
-      note: string | undefined;
+      title: string | undefined;
       index: number;
       count: number;
     }
-  | { kind: "planned"; key: string; date: Day; amount: Kurus; categoryId: string; note: string | undefined };
+  | { kind: "planned"; key: string; date: Day; amount: Kurus; categoryId: string; title: string | undefined };
 
 export type UpcomingPeriod = {
   period: MonthKey;
@@ -87,7 +87,7 @@ export function upcomingPeriods(
 
   for (const e of expenses) {
     if (e.date <= today || e.date > last.to) continue;
-    const base = { key: e.id, date: e.date, amount: e.amount, categoryId: e.categoryId, note: e.note };
+    const base = { key: e.id, date: e.date, amount: e.amount, categoryId: e.categoryId, title: e.title };
     bucket(e.date)?.items.push(
       e.installment ? { kind: "installment", ...base, index: e.installment.index, count: e.installment.count } : { kind: "planned", ...base },
     );
