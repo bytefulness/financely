@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import type { Day } from "../../domain/dates";
-import { projectWeeks, type WeekBucket } from "../../domain/expenses";
-import { shortDate } from "../../domain/format";
+import { projectWeeks, type SpendBucket } from "../../domain/expenses";
+import { relativeDay, shortDate } from "../../domain/format";
 import { feedback } from "../../ui/feedback";
 import { useMoney } from "../../ui/privacy";
 
@@ -58,17 +58,28 @@ function weekRange(from: Day, to: Day): string {
   return from.slice(0, 7) === to.slice(0, 7) ? `${Number(from.slice(8))}–${shortDate(to)}` : `${shortDate(from)}–${shortDate(to)}`;
 }
 
+export type ChartView = "day" | "week" | "month";
+
+const NOUN: Record<ChartView, string> = { day: "gün", week: "hafta", month: "ay" };
+const TITLE: Record<ChartView, string> = { day: "Günlük", week: "Haftalık", month: "Aylık" };
+
+/** Günlükte yalnızca 1., 8., 15., … günlerin etiketi (ve ızgara çizgisi) çizilir; 30 etiket sığmaz. */
+const DAY_LABEL_EVERY = 7;
+
 /**
- * Haftalık harcama. Biten ve süren haftalar düz çizgi; bu ayın kalan haftaları,
- * bugüne kadarki günlük ortalamayla tahmin edilip kesikli çizilir. Hap en yüksek
- * haftayı gösterir. Parmakla basılı tutup yatay sürükleyince seçim haftadan haftaya
- * kayar (her geçişte hafif titreşim); bırakınca seçili hafta kalır. Dikey kaydırma
- * sayfaya bırakılır, uzun basış metin seçmez ya da menü açmaz.
+ * Harcama grafiği: günlük (dönemin günleri, çubuk), haftalık (dönemin 4 haftası) ya da aylık (son 6 dönem).
+ * Haftalıkta bu ayın kalan haftaları bugüne kadarki günlük ortalamayla tahmin edilip kesikli
+ * çizilir; diğerlerinde gelecek dilimler çizilmez. Hap en yüksek dilimi gösterir. Parmakla basılı
+ * tutup yatay sürükleyince seçim dilimden dilime kayar (her geçişte hafif titreşim); bırakınca seçili
+ * dilim kalır. Dikey kaydırma sayfaya bırakılır, uzun basış metin seçmez ya da menü açmaz.
  */
-export function WeeklyChart({ weeks, today }: { weeks: WeekBucket[]; today: Day }) {
+export function SpendChart({ buckets, view, today }: { buckets: SpendBucket[]; view: ChartView; today: Day }) {
   const money = useMoney();
   const [ref, W] = useWidth();
-  const data = projectWeeks(weeks, today);
+  const data = view === "week" ? projectWeeks(buckets, today) : buckets.map((b) => ({ ...b, value: b.total, projected: false }));
+  const showLabel = (i: number) => view !== "day" || i % DAY_LABEL_EVERY === 0;
+  // Günlük harcama sıçramalı (çoğu gün 0): çizgi yerine çubuk.
+  const bars = view === "day";
   const known = data.filter((d) => !d.projected && d.status !== "future");
   const max = Math.max(1, ...data.map((d) => d.value));
   const peakIdx = known.some((d) => d.value > 0) ? data.indexOf(known.reduce((a, b) => (b.value > a.value ? b : a))) : -1;
@@ -84,6 +95,8 @@ export function WeeklyChart({ weeks, today }: { weeks: WeekBucket[]; today: Day 
   const drawn = data.some((d) => d.projected) ? pts : pts.slice(0, lastKnown + 1);
   const solid = pts.slice(0, lastKnown + 1);
   const dashed = data.some((d) => d.projected) ? pts.slice(Math.max(0, lastKnown)) : [];
+
+  const rangeText = (b: { from: Day; to: Day }) => (view === "day" ? relativeDay(b.from, today) : weekRange(b.from, b.to));
 
   const a = active >= 0 ? data[active] : undefined;
   const ap = active >= 0 ? pts[active] : undefined;
@@ -107,8 +120,8 @@ export function WeeklyChart({ weeks, today }: { weeks: WeekBucket[]; today: Day 
 
   const peak = peakIdx >= 0 ? data[peakIdx] : undefined;
   const summary = peak
-    ? `Haftalık harcama: en yüksek ${peak.label.replace(" hf", " hafta")}, ${money.tl(peak.value)}`
-    : "Haftalık harcama: bu ay henüz harcama yok";
+    ? `${TITLE[view]} harcama: en yüksek ${NOUN[view]} ${rangeText(peak)}, ${money.tl(peak.value)}`
+    : `${TITLE[view]} harcama: henüz harcama yok`;
 
   return (
     <figure className="m-0">
@@ -139,29 +152,47 @@ export function WeeklyChart({ weeks, today }: { weeks: WeekBucket[]; today: Day 
               <stop offset="1" stopColor="#8B6BFF" stopOpacity={0} />
             </linearGradient>
           </defs>
-          {pts.map((p, i) => (
-            <line key={i} x1={p.x} y1={TOP} x2={p.x} y2={BASE} stroke={GRID} />
-          ))}
-          {drawn.length > 1 && (
+          {pts.map((p, i) => showLabel(i) && <line key={i} x1={p.x} y1={TOP} x2={p.x} y2={BASE} stroke={GRID} />)}
+          {bars &&
+            data.map((d, i) => {
+              if (d.status === "future" || d.value <= 0) return null;
+              const p = pts[i]!;
+              const h = Math.max(3, BASE - p.y);
+              const w = Math.max(3, Math.min(10, step * 0.62));
+              return (
+                <rect
+                  key={d.from}
+                  x={p.x - w / 2}
+                  y={BASE - h}
+                  width={w}
+                  height={h}
+                  rx={Math.min(3, w / 2)}
+                  fill={ACCENT}
+                  fillOpacity={i === active ? 1 : 0.4}
+                />
+              );
+            })}
+          {!bars && drawn.length > 1 && (
             <path d={`${curve(drawn)} L${drawn.at(-1)!.x} ${BASE} L${drawn[0]!.x} ${BASE} Z`} fill="url(#wk-fill)" />
           )}
-          {solid.length > 1 && <path d={curve(solid)} fill="none" stroke={ACCENT} strokeWidth={2.5} strokeLinecap="round" />}
-          {dashed.length > 1 && (
+          {!bars && solid.length > 1 && <path d={curve(solid)} fill="none" stroke={ACCENT} strokeWidth={2.5} strokeLinecap="round" />}
+          {!bars && dashed.length > 1 && (
             <path d={curve(dashed)} fill="none" stroke={ACCENT} strokeWidth={2.5} strokeLinecap="round" strokeDasharray="5 5" />
           )}
           {a && ap && known.length > 0 && (
             <g>
-              <line x1={ap.x} y1={28} x2={ap.x} y2={BASE} stroke={ACCENT} strokeWidth={1.5} />
-              <circle cx={ap.x} cy={ap.y} r={5} fill="#FFFFFF" stroke={ACCENT} strokeWidth={2.5} />
+              <line x1={ap.x} y1={28} x2={ap.x} y2={bars ? Math.min(BASE, ap.y) - 3 : BASE} stroke={ACCENT} strokeWidth={1.5} />
+              {!bars && <circle cx={ap.x} cy={ap.y} r={5} fill="#FFFFFF" stroke={ACCENT} strokeWidth={2.5} />}
               <rect x={pillX} y={2} width={pillW} height={26} rx={13} fill="#17123A" />
               <text x={pillX + pillW / 2} y={19} textAnchor="middle" fontSize={12} fontWeight={700} fill="#FFFFFF">
                 {pillText}
               </text>
             </g>
           )}
-          {data.map((d, i) => (
+          {data.map((d, i) =>
+            !showLabel(i) ? null : (
             <text
-              key={d.label}
+              key={d.from}
               x={pts[i]!.x}
               y={130}
               textAnchor="middle"
@@ -177,27 +208,27 @@ export function WeeklyChart({ weeks, today }: { weeks: WeekBucket[]; today: Day 
       {a && known.length > 0 && (
         <p aria-hidden="true" className="flex items-center justify-between text-label text-muted">
           <span>
-            {weekRange(a.from, a.to)}
-            {a.projected ? " · tahmin" : a.status === "current" ? " · sürüyor" : ""}
+            {rangeText(a)}
+            {a.projected ? " · tahmin" : a.status === "current" && view !== "day" ? " · sürüyor" : ""}
           </span>
-          {picked === null && <span>En yüksek hafta</span>}
+          {picked === null && <span>En yüksek {NOUN[view]}</span>}
         </p>
       )}
       <figcaption className="sr-only">{summary}</figcaption>
       <table className="sr-only">
-        <caption>Haftalık harcama tablosu</caption>
+        <caption>{TITLE[view]} harcama tablosu</caption>
         <thead>
           <tr>
-            <th scope="col">Hafta</th>
+            <th scope="col">{view === "day" ? "Gün" : view === "week" ? "Hafta" : "Ay"}</th>
             <th scope="col">Günler</th>
             <th scope="col">Tutar</th>
           </tr>
         </thead>
         <tbody>
           {data.map((d) => (
-            <tr key={d.label}>
+            <tr key={d.from}>
               <th scope="row">{d.label}</th>
-              <td>{weekRange(d.from, d.to)}</td>
+              <td>{rangeText(d)}</td>
               <td>
                 {d.projected
                   ? `tahmini ${money.tl(d.value)}`

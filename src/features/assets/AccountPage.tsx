@@ -8,7 +8,7 @@ import { formatGrams } from "../../domain/money";
 import { ArrowDownIcon, ArrowUpIcon, PencilIcon, TransferIcon } from "../../ui/icons";
 import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { useMoney } from "../../ui/privacy";
-import { BackHeader, ChoiceChip, EmptyNote, cx } from "../../ui/primitives";
+import { BackHeader, ChoiceChip, EmptyNote, cx, flowTone } from "../../ui/primitives";
 import { toast } from "../../ui/Toast";
 import { undoable } from "../../ui/undoable";
 import { useToday } from "../../ui/useToday";
@@ -186,7 +186,7 @@ export function AccountPage() {
                     {r.sub && ` · ${r.sub}`}
                   </span>
                 </span>
-                <span className={cx("flex-none text-body font-bold", neutral ? "text-muted" : r.amount > 0 ? "text-accent-ink" : "text-negative")}>
+                <span className={cx("flex-none text-body font-bold", neutral ? "text-muted" : flowTone(r.amount))}>
                   {r.isSnapshot || r.kind === "pot" || money.hidden ? money.tl(Math.abs(r.amount)) : money.delta(r.amount)}
                 </span>
               </button>

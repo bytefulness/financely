@@ -1,23 +1,47 @@
 import { Link } from "@tanstack/react-router";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useCategories, useExpensesBetween, useFirstExpenseDay, useRecurring } from "../../db/queries";
 import { monthlyTotal } from "../../domain/recurring";
 import { periodOf, periodRange } from "../../domain/cycle";
 import { addDays, addMonths, type MonthKey } from "../../domain/dates";
 import { upcomingPeriods } from "../../domain/upcoming";
 import { periodSpan, useCutoff } from "../../ui/cycle";
-import { budgetRatio, categoryTotals, monthlyBudget, totalOf, weeklyBuckets } from "../../domain/expenses";
+import { budgetRatio, categoryTotals, dailyBuckets, monthlyBudget, monthlyBuckets, totalOf, weeklyBuckets } from "../../domain/expenses";
 import { monthName, percentWithSuffix, relativeDay } from "../../domain/format";
 import type { Category, Expense } from "../../domain/schemas";
 import { CategoryIcon } from "../../ui/categoryIcons";
 import { ChevronRightIcon, SearchIcon } from "../../ui/icons";
 import { MonthPicker } from "../../ui/MonthPicker";
 import { useMoney } from "../../ui/privacy";
-import { Card, EmptyNote, IconTile, ProgressBar } from "../../ui/primitives";
+import { Card, EmptyNote, IconTile, ProgressBar, Segmented, cx, flowTone } from "../../ui/primitives";
 import { useToday } from "../../ui/useToday";
 import { installmentLabel } from "../../domain/installments";
 import { useQuickAdd } from "../quick-add/QuickAdd";
-import { WeeklyChart } from "./WeeklyChart";
+import { SpendChart, type ChartView } from "./SpendChart";
+
+const VIEW_KEY = "finans:chartView";
+const MONTHS_SHOWN = 6;
+
+/** Grafik görünümü bu cihazda hatırlanır. */
+function useChartView() {
+  const [view, setView] = useState<ChartView>(() => {
+    try {
+      const v = localStorage.getItem(VIEW_KEY);
+      return v === "day" || v === "month" ? v : "week";
+    } catch {
+      return "week";
+    }
+  });
+  const change = (v: ChartView) => {
+    setView(v);
+    try {
+      localStorage.setItem(VIEW_KEY, v);
+    } catch {
+      // Gizli sekme vb.: yalnızca bu oturumda kalır.
+    }
+  };
+  return [view, change] as const;
+}
 
 export function ExpensesPage({ month, onMonthChange }: { month: MonthKey; onMonthChange: (m: MonthKey) => void }) {
   const today = useToday();
@@ -37,7 +61,14 @@ export function ExpensesPage({ month, onMonthChange }: { month: MonthKey; onMont
   const total = totalOf(expenses ?? []);
   const budget = monthlyBudget(categories ?? []);
   const ratio = budgetRatio(total, budget);
-  const weeks = weeklyBuckets(expenses ?? [], month, today, cutoff);
+  const [view, setView] = useChartView();
+  const history = useExpensesBetween(periodRange(addMonths(month, -(MONTHS_SHOWN - 1)), cutoff).from, range.to);
+  const buckets =
+    view === "day"
+      ? dailyBuckets(expenses ?? [], month, today, cutoff)
+      : view === "week"
+        ? weeklyBuckets(expenses ?? [], month, today, cutoff)
+        : monthlyBuckets(history ?? [], month, today, cutoff, MONTHS_SHOWN);
   const isCurrent = month === thisMonth;
 
   const rows = useMemo(() => {
@@ -101,9 +132,19 @@ export function ExpensesPage({ month, onMonthChange }: { month: MonthKey; onMont
         )}
       </section>
 
-      <Card className="flex flex-col gap-1.5 p-4">
-        <h2 className="text-[15px] font-bold">Haftalık</h2>
-        <WeeklyChart weeks={weeks} today={today} />
+      <Card className="flex flex-col gap-3 p-4">
+        <h2 className="sr-only">Harcama grafiği</h2>
+        <Segmented
+          label="Grafik görünümü"
+          value={view}
+          onChange={setView}
+          options={[
+            { value: "day", label: "Günlük" },
+            { value: "week", label: "Haftalık" },
+            { value: "month", label: "Aylık" },
+          ]}
+        />
+        <SpendChart key={view} buckets={buckets} view={view} today={today} />
       </Card>
 
       <Card className="flex flex-col gap-3 px-[18px] py-4">
@@ -202,7 +243,7 @@ function ExpenseList({ expenses, catById }: { expenses: Expense[]; catById: Map<
                         </span>
                       )}
                     </span>
-                    <span className="text-body font-bold">{money.hidden ? money.tl(e.amount) : money.tl(-e.amount)}</span>
+                    <span className={cx("text-body font-bold", flowTone(-e.amount))}>{money.hidden ? money.tl(e.amount) : money.tl(-e.amount)}</span>
                   </button>
                 </li>
               );

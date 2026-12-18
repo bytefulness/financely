@@ -309,6 +309,27 @@ describe("kumbaralar", () => {
     await rejects(repo.deleteAllocation(linked.id), "linkedRecord");
   });
 
+  it("kumbara silinir: kayıtları gider, tutarı serbest kalır, hesap hareketleri kalır", async () => {
+    await repo.deposit({ date: TODAY, amount: TL(3_000), potId: tatil });
+    await repo.withdraw({ date: TODAY, amount: TL(1_000), fromPotId: tatil });
+    const movementsBefore = await db.movements.count();
+    await repo.deletePot(tatil);
+    expect(await db.pots.get(tatil)).toBeUndefined();
+    expect(await db.potAllocations.where("potId").equals(tatil).count()).toBe(0);
+    expect(await db.movements.count()).toBe(movementsBefore);
+    expect((await db.movements.toArray()).every((m) => m.type === "transfer" || m.potId !== tatil)).toBe(true);
+    expect((await pots()).araba).toBe(TL(25_000));
+    // Serbest kalan tutar başka kumbaraya ayrılabilir: 50.000 + 3.000 − 1.000 − 25.000.
+    await repo.allocate({ potId: araba, date: TODAY, amount: TL(27_000) });
+  });
+
+  it("arşivdeki kumbara da silinebilir", async () => {
+    await repo.archivePot(tatil);
+    await repo.deletePot(tatil);
+    expect(await db.pots.get(tatil)).toBeUndefined();
+    expect(await db.potAllocations.where("potId").equals(tatil).count()).toBe(0);
+  });
+
   it("arşivdeki kumbara boş olarak geri gelir", async () => {
     await repo.archivePot(tatil);
     await repo.unarchivePot(tatil);

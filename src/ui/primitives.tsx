@@ -99,7 +99,15 @@ export function ChoiceChip({ selected, className, children, ...rest }: ButtonHTM
   );
 }
 
-/** Segment seçici (Yatır / Çek / Aktar). */
+/**
+ * Para hareketi tutarının rengi (banka uygulamalarındaki gibi): hesaba/cebe giren mor, çıkan kırmızı.
+ * Yalnızca gerçekleşmiş hareket satırlarında kullanılır; toplamlar, bütçe ve planlanan ödemeler renksizdir.
+ */
+export function flowTone(amount: number): string {
+  return amount > 0 ? "text-accent-ink" : amount < 0 ? "text-negative" : "text-ink";
+}
+
+/** Segment seçici (Yatır / Çek / Altın). */
 export function Segmented<T extends string>({
   value,
   options,

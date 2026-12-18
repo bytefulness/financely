@@ -12,6 +12,8 @@ import {
   projectWeeks,
   totalOf,
   weeklyBuckets,
+  dailyBuckets,
+  monthlyBuckets,
 } from "./expenses";
 import { dateChipLabel, greeting, monthFrom, monthIn, monthLabel, monthShortIn, percentWithSuffix, relativeDay, shortDate } from "./format";
 
@@ -60,6 +62,34 @@ describe("haftalık", () => {
       ["2026-12-15", "2026-12-21", 3, "current"],
       ["2026-12-22", "2026-12-31", 4, "future"],
     ]);
+  });
+
+  it("günlük: dönemin her günü, bugün işaretli", () => {
+    const d = dailyBuckets([e("2026-12-01", 5), e("2026-12-01", 7), e("2026-12-17", 3), e("2026-11-30", 99)], "2026-12", "2026-12-17");
+    expect(d).toHaveLength(31);
+    expect(d[0]).toMatchObject({ label: "1", from: "2026-12-01", total: 12, status: "past" });
+    expect(d[16]).toMatchObject({ label: "17", total: 3, status: "current" });
+    expect(d[17]).toMatchObject({ status: "future", total: 0 });
+  });
+
+  it("günlük: kesim gününe uyar (15 Kas–14 Ara)", () => {
+    const d = dailyBuckets([e("2026-11-15", 1)], "2026-12", "2026-12-17", 14);
+    expect(d).toHaveLength(30);
+    expect(d[0]).toMatchObject({ from: "2026-11-15", label: "15", total: 1 });
+    expect(d.at(-1)).toMatchObject({ from: "2026-12-14", status: "past" });
+  });
+
+  it("aylık: seçilen dönemle biten 6 dönem", () => {
+    const m = monthlyBuckets([e("2026-07-31", 1), e("2026-12-02", 2), e("2026-12-20", 3), e("2026-06-30", 9)], "2026-12", "2026-12-17");
+    expect(m.map((b) => [b.label, b.total, b.status])).toEqual([
+      ["Tem", 1, "past"],
+      ["Ağu", 0, "past"],
+      ["Eyl", 0, "past"],
+      ["Eki", 0, "past"],
+      ["Kas", 0, "past"],
+      ["Ara", 5, "current"],
+    ]);
+    expect(monthlyBuckets([], "2026-12", "2026-12-17", 14).at(-1)).toMatchObject({ from: "2026-11-15", to: "2026-12-14", status: "past" });
   });
 
   it("şubatta son hafta 22–28", () => {

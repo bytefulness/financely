@@ -8,7 +8,7 @@ import type { Movement, Pot, PotAllocation } from "../../domain/schemas";
 import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { ChevronDownIcon, MountainIcon, PlusIcon, ShieldIcon, TrashIcon, TvIcon } from "../../ui/icons";
 import { useMoney } from "../../ui/privacy";
-import { ErrorText, FieldLabel, PrimaryButton, Segmented, cx } from "../../ui/primitives";
+import { ErrorText, FieldLabel, PrimaryButton, Segmented, cx, flowTone } from "../../ui/primitives";
 import { Sheet } from "../../ui/Sheet";
 import { toast } from "../../ui/Toast";
 import { undoable } from "../../ui/undoable";
@@ -71,15 +71,30 @@ function PotCard({ pot, onOpen, wide = false }: { pot: PotView; onOpen?: () => v
   );
 }
 
-type Open = { kind: "new" } | { kind: "edit"; id: string } | { kind: "detail"; id: string } | { kind: "archive"; id: string } | null;
+type Open =
+  | { kind: "new" }
+  | { kind: "edit"; id: string }
+  | { kind: "detail"; id: string }
+  | { kind: "archive"; id: string }
+  | { kind: "delete"; id: string }
+  | null;
 
 export function PotsSection({ view }: { view: AssetsView }) {
   const money = useMoney();
   const ledger = useLedger();
+  const today = useToday();
   const archived = (ledger?.pots ?? []).filter((p) => p.archived);
   const [open, setOpen] = useState<Open>(null);
   const close = () => setOpen(null);
   const pot = open && open.kind !== "new" ? view.pots.find((p) => p.id === open.id) : undefined;
+  // Silinecek kumbara arşivde de olabilir (view.pots yalnızca etkinleri içerir).
+  const toDelete = open?.kind === "delete" ? (ledger?.pots ?? []).find((p) => p.id === open.id) : undefined;
+  const deleteInfo = toDelete
+    ? (() => {
+        const own = (ledger?.potAllocations ?? []).filter((a) => a.potId === toDelete.id && a.date <= today);
+        return { balance: own.reduce((sum, a) => sum + a.amount, 0), records: own.length };
+      })()
+    : null;
 
   async function archive() {
     if (!pot) return;
@@ -88,6 +103,17 @@ export function PotsSection({ view }: { view: AssetsView }) {
       await undoable(() => repo.archivePot(p.id), `${p.name} arşivlendi`, "remove");
     } catch (e) {
       toast(errorText(e), "error");
+    }
+    close();
+  }
+
+  async function remove() {
+    if (!toDelete) return;
+    try {
+      const p = toDelete;
+      await undoable(() => repo.deletePot(p.id), `${p.name} silindi`, "remove");
+    } catch (e) {
+      toast(errorText(e) === "Kaydedilemedi." ? "Silinemedi." : errorText(e), "error");
     }
     close();
   }
@@ -135,13 +161,23 @@ export function PotsSection({ view }: { view: AssetsView }) {
             {archived.map((p) => (
               <li key={p.id} className="flex min-h-12 items-center justify-between gap-3 border-t border-line-soft">
                 <span className="truncate text-body">{p.name}</span>
-                <button
-                  type="button"
-                  onClick={() => void undoable(() => repo.unarchivePot(p.id), `${p.name} geri getirildi`, "success")}
-                  className="flex h-11 flex-none items-center rounded-full px-3 text-[13px] font-bold text-accent-ink"
-                >
-                  Geri getir
-                </button>
+                <span className="flex flex-none items-center">
+                  <button
+                    type="button"
+                    onClick={() => void undoable(() => repo.unarchivePot(p.id), `${p.name} geri getirildi`, "success")}
+                    className="flex h-11 items-center rounded-full px-3 text-[13px] font-bold text-accent-ink"
+                  >
+                    Geri getir
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOpen({ kind: "delete", id: p.id })}
+                    aria-label={`${p.name} kumbarasını sil`}
+                    className="-mr-2 flex size-11 items-center justify-center rounded-[14px] text-faint"
+                  >
+                    <TrashIcon size={16} />
+                  </button>
+                </span>
               </li>
             ))}
           </ul>
@@ -160,6 +196,7 @@ export function PotsSection({ view }: { view: AssetsView }) {
             unallocated={view.unallocated}
             onEdit={() => setOpen({ kind: "edit", id: pot.id })}
             onArchive={() => setOpen({ kind: "archive", id: pot.id })}
+            onDelete={() => setOpen({ kind: "delete", id: pot.id })}
             onDone={close}
           />
         )}
@@ -167,6 +204,12 @@ export function PotsSection({ view }: { view: AssetsView }) {
 
       <ConfirmSheet open={open?.kind === "archive"} title={`${pot?.name ?? "Kumbara"} arşivlensin mi?`} confirmLabel="Arşivle" onConfirm={archive} onClose={close}>
         İçindeki {money.tl(pot?.balance ?? 0)} serbest bakiyene döner. Kumbara listeden kalkar; “Arşivdeki kumbaralar”dan geri getirebilirsin.
+      </ConfirmSheet>
+
+      <ConfirmSheet open={open?.kind === "delete" && !!toDelete} title={`${toDelete?.name ?? "Kumbara"} silinsin mi?`} confirmLabel="Kumbarayı sil" onConfirm={remove} onClose={close}>
+        {deleteInfo && deleteInfo.balance > 0 ? `İçindeki ${money.tl(deleteInfo.balance)} serbest bakiyene döner. ` : ""}
+        Kumbara ve {deleteInfo?.records ?? 0} kaydı tamamen silinir. Hesaptaki yatırma ve çekimler silinmez, yalnızca bu kumbarayla bağları kalkar.
+        {toDelete && !toDelete.archived && " Geçmişini saklamak istersen silmek yerine arşivle."}
       </ConfirmSheet>
     </section>
   );
@@ -259,12 +302,14 @@ function PotDetail({
   unallocated,
   onEdit,
   onArchive,
+  onDelete,
   onDone,
 }: {
   pot: PotView;
   unallocated: number;
   onEdit: () => void;
   onArchive: () => void;
+  onDelete: () => void;
   onDone: () => void;
 }) {
   const money = useMoney();
@@ -431,7 +476,7 @@ function PotDetail({
                   <span className="truncate text-body">{recordLabel(a)}</span>
                   <span className="text-label text-muted">{shortDate(a.date, today)}</span>
                 </span>
-                <span className={cx("text-body font-bold", a.amount > 0 ? "text-accent-ink" : "text-negative")}>{money.delta(a.amount)}</span>
+                <span className={cx("text-body font-bold", flowTone(a.amount))}>{money.delta(a.amount)}</span>
                 <button
                   type="button"
                   onClick={() => void removeRecord(a)}
@@ -451,12 +496,15 @@ function PotDetail({
         </section>
       )}
 
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-3 gap-2">
         <button type="button" onClick={onEdit} className="h-12 rounded-full border border-line text-[14px] font-bold">
           Düzenle
         </button>
         <button type="button" onClick={onArchive} className="h-12 rounded-full border border-line text-[14px] font-bold text-muted">
           Arşivle
+        </button>
+        <button type="button" onClick={onDelete} className="h-12 rounded-full border border-line text-[14px] font-bold text-negative">
+          Sil
         </button>
       </div>
 
