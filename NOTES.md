@@ -82,6 +82,15 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
    Vadesi geçmiş bekleyen ödeme bu döneme yazılır; dönemler kesim gününe uyar. Tutar kutuları ortak `MoneyInput` ile
    yazarken binlik ayırır. Sheet içeriği diyalog açıldıktan sonra çizilir; böylece içerideki `autoFocus` çalışır.
 
+15. Serbest bakiye: "ayrılmamış" yerine arayüzde her yerde "Serbest" denir. Kumbara sanal ayırmadır; para hesapta kalır,
+   kâr payı işler. Kâr payı kartında büyük rakam toplam bakiye kalır (bankadaki rakamla karşılaştırılır); kumbara varsa altında
+   "Serbest / Kumbaralarda" çubuğu, ana ekrandaki Net varlık kartında "Serbest" alanı. Tahmini bakiye tam liraya AŞAĞI
+   yuvarlanır; böylece serbest + kumbaralarda = ekrandaki bakiye. Hareket ve kumbara sheet'leri kaydetmeden önce
+   `ChangePreview` ile "önce → sonra" gösterir (seçilen günü bir bakiye girişi kapsıyorsa gösterilmez). Hesap kartındaki
+   altın aktarımı düğmesi "Altın" (eskiden "Aktar"; kumbaraya "aktarmak"la karışıyordu). Hareketler'de elle yapılan kumbara
+   kayıtları gri satır ve "Kumbara" filtresiyle görünür (arşivdeki kumbaranınki silinmez). Tutar renkleri: giriş
+   `accent-ink`, çıkış `negative`, hesapta hareket olmayanlar gri.
+
 ## Tasarımdan çıkarılanlar (kalan ekranlar)
 
 **Varlıklar** (`/varliklar`): başlık + "Hareketler ›" hapı → `/varliklar/hesap`. Mor kart: "Kâr payı hesabı ›",

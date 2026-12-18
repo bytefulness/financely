@@ -273,6 +273,7 @@ function WorthCard() {
           <>
             <CardField label="Bu ay">{profit !== null ? money.delta(profit, { decimals: 0 }) : "—"}</CardField>
             <CardField label="Hesap">{money.tl(view?.account.balance ?? 0)}</CardField>
+            {view && view.pots.length > 0 && <CardField label="Serbest">{money.tl(Math.max(0, view.unallocated))}</CardField>}
             <CardField label="Altın" align="right">
               {money.tl(view?.gold.value ?? 0)}
             </CardField>

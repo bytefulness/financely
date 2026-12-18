@@ -78,7 +78,9 @@ export function GoldRecords() {
                 {r.sub && ` · ${r.sub}`}
               </span>
             </span>
-            <span className={r.kind === "price" ? "text-body font-semibold text-muted" : "text-body font-bold"}>{r.value}</span>
+            <span className={r.kind === "price" ? "text-body font-semibold text-muted" : r.kind === "buy" ? "text-body font-bold text-accent-ink" : "text-body font-bold text-negative"}>
+              {r.value}
+            </span>
             <button
               type="button"
               onClick={() => remove(r)}

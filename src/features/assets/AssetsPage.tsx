@@ -21,6 +21,45 @@ function GlassAction({ label, icon, onClick }: { label: string; icon: ReactNode;
   );
 }
 
+/**
+ * Hesaptaki paranın serbest / kumbaralarda ayrımı. Kumbaraya ekleyince toplam bakiye değişmez
+ * (para hesapta kalır, kâr payı işler); değişen, serbest kısımdır: burada görünür olmalı.
+ */
+function SplitRow({ free, allocated }: { free: number; allocated: number }) {
+  const money = useMoney();
+  const total = free + allocated;
+  return (
+    <div className="glass flex flex-col gap-2.5 rounded-[18px] px-3.5 py-3">
+      <div className="flex h-1.5 gap-[3px]" aria-hidden="true">
+        {total > 0 ? (
+          <>
+            {free > 0 && <span className="rounded-full bg-white" style={{ flex: free }} />}
+            {allocated > 0 && <span className="rounded-full bg-white/35" style={{ flex: allocated }} />}
+          </>
+        ) : (
+          <span className="flex-1 rounded-full bg-white/25" />
+        )}
+      </div>
+      <dl className="flex items-end justify-between gap-3">
+        <div className="flex flex-col gap-0.5">
+          <dt className="flex items-center gap-1.5 text-[11px] font-semibold opacity-85">
+            <i className="size-2 rounded-full bg-white" aria-hidden="true" />
+            Serbest
+          </dt>
+          <dd className="text-[17px] leading-tight font-extrabold tracking-[-0.01em]">{money.tl(free)}</dd>
+        </div>
+        <div className="flex flex-col items-end gap-0.5 text-right">
+          <dt className="flex items-center gap-1.5 text-[11px] font-semibold opacity-85">
+            <i className="size-2 rounded-full bg-white/40" aria-hidden="true" />
+            Kumbaralarda
+          </dt>
+          <dd className="text-[15px] leading-tight font-bold opacity-90">{money.tl(allocated)}</dd>
+        </div>
+      </dl>
+    </div>
+  );
+}
+
 export function AssetsPage() {
   const view = useAssets();
   const money = useMoney();
@@ -72,10 +111,11 @@ export function AssetsPage() {
           label={series.length > 1 ? `Bakiye son ${series.length - 1} ayda ${money.tl(series[0]!.value)} → ${money.tl(series.at(-1)!.value)}` : "Bakiye geçmişi henüz yok"}
           format={(v) => money.tl(Math.round(v))}
         />
+        {view.pots.length > 0 && <SplitRow free={Math.max(0, view.unallocated)} allocated={view.allocated} />}
         <div className="mt-0.5 grid grid-cols-4 gap-2.5">
           <GlassAction label="Yatır" icon={<ArrowUpIcon size={20} />} onClick={() => sheets.openMovement("deposit")} />
           <GlassAction label="Çek" icon={<ArrowDownIcon size={20} />} onClick={() => sheets.openMovement("withdraw")} />
-          <GlassAction label="Aktar" icon={<TransferIcon size={20} />} onClick={() => sheets.openMovement("transfer")} />
+          <GlassAction label="Altın" icon={<TransferIcon size={20} />} onClick={() => sheets.openMovement("transfer")} />
           <GlassAction label="Bakiye gir" icon={<PencilIcon size={20} />} onClick={sheets.openBalance} />
         </div>
       </section>
