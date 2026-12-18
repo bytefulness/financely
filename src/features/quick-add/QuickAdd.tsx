@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ZodError } from "zod";
 import { RepoError, repo, undoLog } from "../../db";
 import { useCategories, useExpensesBetween } from "../../db/queries";
@@ -6,13 +6,12 @@ import { periodOf, periodRange, periodStartDay } from "../../domain/cycle";
 import { useCutoff } from "../../ui/cycle";
 import { budgetCrossing, expenseTitle, monthlyBudget, totalOf } from "../../domain/expenses";
 import { INSTALLMENT_OPTIONS, splitInstallments } from "../../domain/installments";
-import { formatTL } from "../../domain/money";
-import { EXPENSE_NOTE_MAX, EXPENSE_TITLE_MAX, type Expense } from "../../domain/schemas";
-import { amountValueFromKurus, amountValueToKurus, displayAmount } from "../../ui/amountInput";
+import { formatTL, parseTL } from "../../domain/money";
+import { EXPENSE_NOTE_MAX, EXPENSE_TITLE_MAX, type Category, type Expense } from "../../domain/schemas";
 import { CategoryIcon } from "../../ui/categoryIcons";
 import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { DateChip } from "../../ui/DateChip";
-import { Keypad } from "../../ui/Keypad";
+import { MoneyInput } from "../../ui/MoneyInput";
 import { ErrorText, PrimaryButton, cx } from "../../ui/primitives";
 import { Sheet } from "../../ui/Sheet";
 import { undoable } from "../../ui/undoable";
@@ -53,12 +52,6 @@ export function QuickAddProvider({ children }: { children: ReactNode }) {
   );
 }
 
-/** Izgara için kısa ad: ilk sözcük, sondaki çoğul eki atılmış ("Faturalar" → "Fatura"). */
-function shortName(name: string): string {
-  const first = name.split(/[\s&-]+/)[0] || name;
-  return first.length >= 8 ? first.replace(/l[ae]r$/u, "") : first;
-}
-
 let receiptSeq = 0;
 
 function QuickAddForm({
@@ -77,7 +70,8 @@ function QuickAddForm({
 
   const plan = editing?.installment;
   // Taksitli satırda tutar planın toplamı, tarih ilk taksitin tarihidir.
-  const [amount, setAmount] = useState(editing ? amountValueFromKurus(plan ? plan.total : editing.amount) : "0");
+  // Tutar, kutuda görünen biçimli metin ("2.450,5"); parseTL ile okunur.
+  const [amount, setAmount] = useState(editing ? formatTL(plan ? plan.total : editing.amount).slice(1) : "");
   const [count, setCount] = useState<number>(plan?.count ?? 1);
   const [countOpen, setCountOpen] = useState(false);
   const [categoryId, setCategoryId] = useState<string | null>(editing?.categoryId ?? null);
@@ -98,7 +92,7 @@ function QuickAddForm({
   }, [editing]);
 
   const selected = categoryId ?? active[0]?.id ?? null;
-  const kurus = amountValueToKurus(amount);
+  const kurus = parseTL(amount) ?? 0;
   const cutoff = useCutoff();
   const range = periodRange(periodOf(date, cutoff), cutoff);
   const monthExpenses = useExpensesBetween(range.from, range.to);
@@ -168,35 +162,10 @@ function QuickAddForm({
 
   return (
     <>
-      <output aria-live="polite" aria-label="Tutar" className="flex h-[54px] items-baseline justify-center gap-1.5">
-        <span className="text-[24px] font-bold text-[#9A97AE]">₺</span>
-        <span className="text-[46px] leading-none font-extrabold tracking-[-0.03em]">{displayAmount(amount)}</span>
-      </output>
+      <AmountField value={amount} onChange={setAmount} autoFocus={!editing} />
       {count > 1 && <InstallmentHint total={kurus} count={count} startDay={periodStartDay(cutoff)} />}
 
-      <div role="radiogroup" aria-label="Kategori" className="grid grid-cols-4 gap-2">
-        {active.map((c) => {
-          const on = c.id === selected;
-          return (
-            <button
-              key={c.id}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              aria-label={c.name}
-              title={c.name}
-              onClick={() => setCategoryId(c.id)}
-              className={cx(
-                "flex h-[62px] min-w-0 flex-col items-center justify-center gap-[5px] rounded-[18px] px-1",
-                on ? "bg-accent text-white" : "bg-accent-soft text-accent-ink",
-              )}
-            >
-              <CategoryIcon icon={c.icon} />
-              <span className="w-full truncate text-center text-[11px] font-semibold">{shortName(c.name)}</span>
-            </button>
-          );
-        })}
-      </div>
+      <CategoryStrip categories={active} selected={selected} onSelect={setCategoryId} />
 
       <div className="flex flex-wrap items-center gap-2">
         <DateChip value={date} onChange={setDate} label="Harcama tarihi" />
@@ -242,9 +211,7 @@ function QuickAddForm({
         fallback={active.find((c) => c.id === selected)?.name ?? "Harcama"}
       />
 
-      <Keypad value={amount} onChange={setAmount} listen={!confirmDelete} />
-
-      {/* Başlık ve not kutusuyla sheet uzadı; Kaydet küçük ekranda da hep görünsün. */}
+      {/* Kaydet hep görünsün: sheet uzarsa ya da klavye açıkken altta yapışık kalır. */}
       <div className="sticky bottom-0 z-10 -mx-5 -mt-2 flex flex-col gap-2 bg-surface px-5 pt-2 pb-[max(12px,env(safe-area-inset-bottom))] shadow-[0_-14px_14px_-10px_var(--color-surface)]">
         <ErrorText>{error}</ErrorText>
         <PrimaryButton onClick={save} disabled={busy || !selected}>
@@ -267,6 +234,104 @@ function QuickAddForm({
         {plan ? `Planın ${plan.count} taksitinin tamamı silinir. ` : ""}Bu işlem geri alınamaz.
       </ConfirmSheet>
     </>
+  );
+}
+
+/**
+ * Büyük tutar kutusu; telefonun sayı klavyesini açar (inputMode decimal). Kutu yazılan
+ * metin kadar geniştir, böylece ₺ işareti rakamlara yapışık ve ortada durur; uzun tutarda
+ * yazı küçülür. Enter (Android'de "bitti") yalnızca klavyeyi kapatır, kaydetmez: kategori
+ * seçilmeden yanlışlıkla kaydedilmesin.
+ */
+function AmountField({ value, onChange, autoFocus }: { value: string; onChange: (v: string) => void; autoFocus: boolean }) {
+  const shown = value || "0";
+  const size = shown.length > 11 ? "text-[32px]" : shown.length > 8 ? "text-[38px]" : "text-[46px]";
+  return (
+    <label className="flex h-[58px] cursor-text items-center justify-center gap-1.5">
+      <span className="text-[24px] font-bold text-[#9A97AE]">₺</span>
+      {/* Görünmez kopya kutunun genişliğini verir; kutu aynı hücrede üstüne biner. */}
+      <span className="inline-grid min-w-0 max-w-[calc(100%-32px)]">
+        <span aria-hidden="true" className={cx("invisible col-start-1 row-start-1 overflow-hidden pr-0.5 leading-none font-extrabold tracking-[-0.03em] whitespace-pre", size)}>
+          {shown}
+        </span>
+        <MoneyInput
+          aria-label="Tutar"
+          // Kutunun kendi doğal genişliği olmasın; genişliği görünmez kopya verir.
+          size={1}
+          placeholder="0"
+          maxLength={14}
+          enterKeyHint="done"
+          autoFocus={autoFocus}
+          value={value}
+          onChange={onChange}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              e.currentTarget.blur();
+            }
+          }}
+          onFocus={(e) => e.currentTarget.select()}
+          className={cx(
+            "col-start-1 row-start-1 w-full min-w-0 bg-transparent p-0 leading-none font-extrabold tracking-[-0.03em] caret-accent outline-none placeholder:text-ink/25",
+            size,
+          )}
+        />
+      </span>
+    </label>
+  );
+}
+
+/**
+ * Kategoriler tek satırda, yana kayan çipler. Kenarlar silikleşir (devamı olduğu belli olsun);
+ * seçili çip açılışta görünür alana kaydırılır. Çipe basmak tutar kutusundan odağı almaz,
+ * böylece klavye açık kalır.
+ */
+function CategoryStrip({
+  categories,
+  selected,
+  onSelect,
+}: {
+  categories: Category[];
+  selected: string | null;
+  onSelect: (id: string) => void;
+}) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const loaded = categories.length > 0;
+  // Yalnızca kategoriler ilk geldiğinde: sonra kullanıcının kaydırdığı yerde kalır.
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    const chip = el?.querySelector<HTMLElement>('[aria-checked="true"]');
+    if (!el || !chip) return;
+    el.scrollLeft = chip.offsetLeft - (el.clientWidth - chip.offsetWidth) / 2;
+  }, [loaded]);
+  return (
+    <div
+      ref={scroller}
+      role="radiogroup"
+      aria-label="Kategori"
+      className="-mx-5 flex snap-x gap-2 overflow-x-auto scroll-px-5 px-5 py-0.5 [scrollbar-width:none] [mask-image:linear-gradient(90deg,transparent,#000_18px,#000_calc(100%-18px),transparent)] [&::-webkit-scrollbar]:hidden"
+    >
+      {categories.map((c) => {
+        const on = c.id === selected;
+        return (
+          <button
+            key={c.id}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => onSelect(c.id)}
+            className={cx(
+              "flex h-11 flex-none snap-start items-center gap-2 rounded-full pr-4 pl-3 text-[14px] font-semibold whitespace-nowrap transition-colors",
+              on ? "bg-accent text-white shadow-[0_6px_14px_rgba(90,40,220,.28)]" : "bg-accent-soft text-accent-ink",
+            )}
+          >
+            <CategoryIcon icon={c.icon} size={18} />
+            {c.name}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
