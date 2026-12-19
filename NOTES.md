@@ -116,13 +116,12 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
    düğme klavyeyle seçiliyken durur. Dokunmak, 56 px yukarı kaydırmak ya da Esc fişi geldiği yere geri çeker; az
    sürükleme yerine döner. Odak açılışta fişe gider. Hareket azaltmada yalnızca belirir. Düzenleme ve silmede bildirim
    kalır. Ortada yazıcı ağzı olan sürüm denendi, beğenilmedi. three.js kullanılmadı: Web Animations API + CSS mask.
-   Fiş sesleri (`ui/feedback.ts`, dosyasız): `print` her adımda bant geçiren gürültü (kâğıt hışırtısı, 1,5 kHz merkez,
-   2,4 kHz üstü kesik) step motorun ~70 Hz itişiyle sinüs olarak hafifçe dalgalanır + kısık üçgen dalga motor uğultusu;
-   `cut` kesicinin iki yumuşak, orta bant tıkırtısı + tok vuruş; ardından onay sesi %70; `whoosh` yalnızca kullanıcı
-   kapatınca (süre dolunca ve geri alınca sessiz). İlk sürüm sert bulundu (3,4 kHz hışırtı, kare dalga vızıltı, 7 kHz
-   "çıt"); yumuşatıldı: dizinin tiz ağırlığı ~1 kHz, tepe değeri yarıya indi. Gürültülü efektler çanların 2,8 kHz
-   süzgecinden geçmez. Seviyeler mevcut seslere yakın (RMS ≈ 0,017). `renderSound` OfflineAudioContext ile dinleme
-   dosyası üretmeye de yarar.
+   Fiş sesleri (`ui/feedback.ts`, dosyasız): `print` her adımda kısık, yumuşak bir sinüs "pıt" (520 Hz, perdesi hafif
+   düşer); `cut` alçalan iki tok "tık" (440 → 330 Hz); ardından onay sesi %70; `whoosh` yalnızca kullanıcı kapatınca
+   (süre dolunca ve geri alınca sessiz), boğuk ve çok kısık hava sesi (1,2 kHz üstü kesik). Kâğıt hışırtısı + step motor
+   + "çıt" (gürültü tabanlı) önce denendi, süzgeçle yumuşatılmış hâli de telefonda sert ve rahatsız edici bulundu:
+   fiş seslerinde gürültü kullanma. Seviyeler onay sesinden kısık (RMS ≈ 0,008).
+   `renderSound` OfflineAudioContext ile dinleme dosyası üretmeye de yarar.
 21. Harcama formunda ekrandaki tuş takımı kaldırıldı (`Keypad`, `amountInput` silindi): tutar `MoneyInput` ile telefonun
    sayı klavyesini açar (`inputMode="decimal"`, yeni harcamada otomatik odak; iOS odakta klavyeyi açmazsa kutuya dokunmak
    yeter). Kutu görünmez kopyayla yazı kadar geniştir, ₺ rakamlara yapışık ortada; uzun tutarda yazı küçülür. Enter
