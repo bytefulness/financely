@@ -13,6 +13,7 @@ import { setProfileName, useProfileName } from "../../ui/profile";
 import { Card, ErrorText, FieldLabel } from "../../ui/primitives";
 import { toast } from "../../ui/Toast";
 import { useToday } from "../../ui/useToday";
+import { LockSettings } from "./LockSettings";
 
 const LAST_BACKUP_KEY = "finans:lastBackup";
 
@@ -116,6 +117,8 @@ export function SettingsPage() {
           <span className={`absolute top-1 left-1 size-6 rounded-full bg-white shadow transition-transform ${privacy.hidden ? "translate-x-5" : ""}`} />
         </button>
       </Card>
+
+      <LockSettings />
 
       <CutoffCard today={today} />
 

@@ -87,6 +87,14 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
+/* Kilit ekranı: koyu mor, üstte yumuşak bir mor ışık (fişin arka planıyla aynı dil). */
+.lock-screen {
+  background:
+    radial-gradient(75% 42% at 50% -4%, rgba(132, 69, 247, 0.55), transparent 75%),
+    radial-gradient(80% 55% at 105% 112%, rgba(240, 170, 255, 0.3), transparent 70%),
+    linear-gradient(170deg, #0e0826, #1a0f45 55%, #2a1670);
+}
+
 /* Kumbara kartları */
 @utility pot-dark {
   color: #fff;
