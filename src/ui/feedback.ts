@@ -213,64 +213,71 @@ function envelope(c: BaseAudioContext, t: number, peak: number, attack: number, 
 
 /**
  * Termal yazıcının bir adımı (~0,15 sn): kâğıdın kafa üstünden geçerken çıkardığı
- * hışırtı (bant geçiren gürültü), step motorun ~70 Hz'lik kesik itişleriyle dalgalanır;
- * altta motorun kısık uğultusu.
+ * yumuşak hışırtı (alçak merkezli bant geçiren gürültü), step motorun ~70 Hz'lik itişleriyle
+ * hafifçe dalgalanır; altta motorun kısık, yuvarlak uğultusu. Kenarlar yumuşak (sinüs
+ * dalgalanma, yavaş giriş/çıkış), tiz 2,4 kHz'de kesilir: kulağı tırmalamaz.
  */
 function printStep(c: BaseAudioContext, dest: AudioNode, t: number, volume: number) {
   const dur = 0.15;
-  // Kâğıt hışırtısı.
+  // Kâğıt hışırtısı: alçak merkez, geniş bant, üstte tiz süzgeci.
   const bp = c.createBiquadFilter();
   bp.type = "bandpass";
-  bp.frequency.value = 3400;
-  bp.Q.value = 0.9;
-  const hiss = envelope(c, t, 0.09 * volume, 0.006, dur - 0.04, 0.03);
-  // Step motor: hışırtının şiddeti 70 Hz'de açılıp kapanır ("bzzrt").
+  bp.frequency.value = 1500;
+  bp.Q.value = 0.6;
+  const lp = c.createBiquadFilter();
+  lp.type = "lowpass";
+  lp.frequency.value = 2400;
+  lp.Q.value = 0.5;
+  const hiss = envelope(c, t, 0.075 * volume, 0.025, dur - 0.07, 0.06);
+  // Step motor: hışırtı 70 Hz'de yumuşakça dalgalanır (kare değil sinüs; vızıltı yok).
   const am = c.createGain();
-  am.gain.value = 0.55;
+  am.gain.value = 0.75;
   const lfo = c.createOscillator();
-  lfo.type = "square";
+  lfo.type = "sine";
   lfo.frequency.setValueAtTime(64, t);
   lfo.frequency.linearRampToValueAtTime(74, t + dur);
   const depth = c.createGain();
-  depth.gain.value = 0.45;
+  depth.gain.value = 0.25;
   lfo.connect(depth).connect(am.gain);
-  noiseSource(c, t, dur, Math.random() * 0.5).connect(bp).connect(am).connect(hiss).connect(dest);
+  noiseSource(c, t, dur, Math.random() * 0.5).connect(bp).connect(lp).connect(am).connect(hiss).connect(dest);
   lfo.start(t);
   lfo.stop(t + dur + 0.05);
-  // Motor uğultusu.
+  // Motor uğultusu: üçgen dalga, alçak süzgeç; testere dişinin cızırtısı yok.
   const motor = c.createOscillator();
-  motor.type = "sawtooth";
+  motor.type = "triangle";
   motor.frequency.setValueAtTime(140, t);
   motor.frequency.linearRampToValueAtTime(150, t + dur);
   const mlp = c.createBiquadFilter();
   mlp.type = "lowpass";
-  mlp.frequency.value = 520;
-  const hum = envelope(c, t, 0.035 * volume, 0.01, dur - 0.04, 0.03);
+  mlp.frequency.value = 320;
+  const hum = envelope(c, t, 0.03 * volume, 0.025, dur - 0.07, 0.06);
   motor.connect(mlp).connect(hum).connect(dest);
   motor.start(t);
   motor.stop(t + dur + 0.05);
 }
 
-/** Kesici: iki kısa, kuru tıkırtı ("çıt-çık") ve altında küçük bir tok vuruş. */
+/** Kesici: iki kısa, yumuşak tıkırtı ("tık-tık") ve altında küçük, tok bir vuruş. */
 function cutter(c: BaseAudioContext, dest: AudioNode, t: number, volume: number) {
   for (const [at, peak] of [
-    [0, 0.07],
-    [0.028, 0.045],
+    [0, 0.045],
+    [0.032, 0.03],
   ] as const) {
-    const hp = c.createBiquadFilter();
-    hp.type = "highpass";
-    hp.frequency.value = 1800;
-    const g = envelope(c, t + at, peak * volume, 0.001, 0.002, 0.018);
-    noiseSource(c, t + at, 0.03, 0.3).connect(hp).connect(g).connect(dest);
+    // Tiz değil orta bant: kuru "çıt" yerine yumuşak "tık".
+    const bp = c.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = 1300;
+    bp.Q.value = 0.8;
+    const g = envelope(c, t + at, peak * volume, 0.004, 0.003, 0.035);
+    noiseSource(c, t + at, 0.05, 0.3).connect(bp).connect(g).connect(dest);
   }
   const knock = c.createOscillator();
   knock.type = "sine";
-  knock.frequency.setValueAtTime(420, t);
-  knock.frequency.exponentialRampToValueAtTime(160, t + 0.05);
-  const kg = envelope(c, t, 0.045 * volume, 0.002, 0, 0.06);
+  knock.frequency.setValueAtTime(320, t);
+  knock.frequency.exponentialRampToValueAtTime(140, t + 0.06);
+  const kg = envelope(c, t, 0.04 * volume, 0.005, 0, 0.08);
   knock.connect(kg).connect(dest);
   knock.start(t);
-  knock.stop(t + 0.1);
+  knock.stop(t + 0.12);
 }
 
 /** Kâğıdın geri çekilmesi: süzgeci yükselen kısa, yumuşak bir hışırtı. */
@@ -278,12 +285,12 @@ function whoosh(c: BaseAudioContext, dest: AudioNode, t: number, volume: number)
   const dur = 0.26;
   const bp = c.createBiquadFilter();
   bp.type = "bandpass";
-  bp.Q.value = 1.4;
-  bp.frequency.setValueAtTime(700, t);
-  bp.frequency.exponentialRampToValueAtTime(3200, t + dur);
+  bp.Q.value = 1.2;
+  bp.frequency.setValueAtTime(500, t);
+  bp.frequency.exponentialRampToValueAtTime(2000, t + dur);
   const g = c.createGain();
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.linearRampToValueAtTime(0.11 * volume, t + dur * 0.45);
+  g.gain.linearRampToValueAtTime(0.1 * volume, t + dur * 0.45);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   noiseSource(c, t, dur, 0.6).connect(bp).connect(g).connect(dest);
 }

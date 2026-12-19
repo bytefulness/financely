@@ -116,10 +116,12 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
    düğme klavyeyle seçiliyken durur. Dokunmak, 56 px yukarı kaydırmak ya da Esc fişi geldiği yere geri çeker; az
    sürükleme yerine döner. Odak açılışta fişe gider. Hareket azaltmada yalnızca belirir. Düzenleme ve silmede bildirim
    kalır. Ortada yazıcı ağzı olan sürüm denendi, beğenilmedi. three.js kullanılmadı: Web Animations API + CSS mask.
-   Fiş sesleri (`ui/feedback.ts`, dosyasız): `print` her adımda bant geçiren gürültü (kâğıt hışırtısı) step motorun
-   ~70 Hz kesik itişiyle dalgalanır + kısık motor uğultusu; `cut` kesicinin iki kuru tıkırtısı; ardından onay sesi %70;
-   `whoosh` yalnızca kullanıcı kapatınca (süre dolunca ve geri alınca sessiz). Gürültülü efektler çanların 2,8 kHz
-   süzgecinden geçmez. Seviyeler mevcut seslerle eşit (RMS ≈ 0,02). `renderSound` OfflineAudioContext ile dinleme
+   Fiş sesleri (`ui/feedback.ts`, dosyasız): `print` her adımda bant geçiren gürültü (kâğıt hışırtısı, 1,5 kHz merkez,
+   2,4 kHz üstü kesik) step motorun ~70 Hz itişiyle sinüs olarak hafifçe dalgalanır + kısık üçgen dalga motor uğultusu;
+   `cut` kesicinin iki yumuşak, orta bant tıkırtısı + tok vuruş; ardından onay sesi %70; `whoosh` yalnızca kullanıcı
+   kapatınca (süre dolunca ve geri alınca sessiz). İlk sürüm sert bulundu (3,4 kHz hışırtı, kare dalga vızıltı, 7 kHz
+   "çıt"); yumuşatıldı: dizinin tiz ağırlığı ~1 kHz, tepe değeri yarıya indi. Gürültülü efektler çanların 2,8 kHz
+   süzgecinden geçmez. Seviyeler mevcut seslere yakın (RMS ≈ 0,017). `renderSound` OfflineAudioContext ile dinleme
    dosyası üretmeye de yarar.
 21. Harcama formunda ekrandaki tuş takımı kaldırıldı (`Keypad`, `amountInput` silindi): tutar `MoneyInput` ile telefonun
    sayı klavyesini açar (`inputMode="decimal"`, yeni harcamada otomatik odak; iOS odakta klavyeyi açmazsa kutuya dokunmak
