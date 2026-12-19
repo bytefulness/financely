@@ -61,6 +61,11 @@ export function AccountPage() {
     } else if (m.type === "transfer" && m.fromAccountId === PROFIT_ACCOUNT_ID && m.toAccountId === CASH_ACCOUNT_ID) {
       // Cüzdana çekim: kullanıcı için bir çekim; para cüzdana geçer.
       rows.push({ id: m.id, kind: "wd", date: m.date, title: "Çekme", sub: drawnByMovement.has(m.id) ? "kumbaradan · cüzdana" : "cüzdana", amount: -m.amount, isSnapshot: false });
+    } else if (m.type === "transfer" && m.fromAccountId === CASH_ACCOUNT_ID && m.toAccountId === PROFIT_ACCOUNT_ID) {
+      // Cüzdandaki nakdin hesaba yatırılması: kullanıcı için bir yatırma.
+      const pot = ledger.potAllocations.find((a) => a.movementId === m.id && a.amount > 0);
+      const sub = pot ? `cüzdandan · ${potName.get(pot.potId) ?? "—"} kumbarasına` : "cüzdandan";
+      rows.push({ id: m.id, kind: "dep", date: m.date, title: "Yatırma", sub, amount: m.amount, isSnapshot: false });
     } else if (m.type === "transfer" && (m.fromAccountId === PROFIT_ACCOUNT_ID || m.toAccountId === PROFIT_ACCOUNT_ID)) {
       const out = m.fromAccountId === PROFIT_ACCOUNT_ID;
       const detail = m.goldGrams && m.pricePerGram ? `${formatGrams(m.goldGrams)} × ${money.tl(m.pricePerGram)}` : "";
@@ -205,8 +210,8 @@ export function AccountPage() {
             ? deleting.amount > 0
               ? `${money.tl(deleting.amount)} ${deleting.sub} kumbarasından çıkar, serbest bakiyene döner. Hesap bakiyesi değişmez.`
               : `${money.tl(-deleting.amount)} yeniden ${deleting.sub} kumbarasına ayrılır. Hesap bakiyesi değişmez.`
-            : deleting?.sub.endsWith("cüzdana")
-              ? "Çekilen tutar cüzdandan da düşer; oranlar yeniden hesaplanır."
+            : deleting?.sub.endsWith("cüzdana") || deleting?.sub.startsWith("cüzdandan")
+              ? "Cüzdan da birlikte düzelir; oranlar yeniden hesaplanır."
               : "Bağlı altın işlemi ve kumbara ayırmaları da silinir; oranlar yeniden hesaplanır."}
       </ConfirmSheet>
     </div>

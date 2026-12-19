@@ -310,13 +310,13 @@ function WalletCard({ today }: { today: string }) {
       <div className="flex items-end justify-between gap-3">
         {cash?.empty ? (
           <>
-            <CardField label="Başlangıç">Hesaptan çek ya da cüzdanı say</CardField>
+            <CardField label="Başlangıç">Nakit ekle ya da hesaptan çek</CardField>
             <ChevronRightIcon size={16} className="mb-0.5 flex-none opacity-80" />
           </>
         ) : (
           <>
             <CardField label="Bu ay harcanan">{money.tl(cash?.monthSpent ?? 0)}</CardField>
-            <CardField label="Bu ay çekilen">{money.tl(cash?.monthIn ?? 0)}</CardField>
+            <CardField label="Bu ay giren">{money.tl(cash?.monthIn ?? 0)}</CardField>
             <CardField label="Son sayım" align="right">
               {cash?.lastCount ? shortDate(cash.lastCount.date, today) : "—"}
             </CardField>

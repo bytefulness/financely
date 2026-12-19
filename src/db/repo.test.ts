@@ -616,6 +616,39 @@ describe("cüzdan (nakit)", () => {
     await rejects(repo.countCash({ date: "2026-12-18", balance: TL(1) }), "futureDate");
   });
 
+  it("elden gelen nakit cüzdana eklenir; hesaba dokunmaz, net varlık artar", async () => {
+    await repo.setBalance({ date: "2026-12-01", balance: TL(10_000) });
+    const before = await wallet();
+    const m = await repo.addCash({ date: "2026-12-12", amount: TL(1_500), note: "  Hediye " });
+    expect(m).toMatchObject({ type: "deposit", accountId: CASH_ACCOUNT_ID, note: "Hediye" });
+    const v = await wallet();
+    expect(v.cash.balance).toBe(TL(1_500));
+    expect(v.cash.monthIn).toBe(TL(1_500));
+    expect(v.account.balance).toBe(before.account.balance);
+    expect(v.worth.total).toBe(before.worth.total + TL(1_500));
+    expect(v.cash.entries[0]).toMatchObject({ kind: "add", note: "Hediye" });
+    await rejects(repo.addCash({ date: "2026-12-18", amount: TL(1) }), "futureDate");
+  });
+
+  it("cüzdandan hesaba yatırma aktarımdır: cüzdan azalır, hesap artar, net varlık değişmez", async () => {
+    await repo.setBalance({ date: "2026-12-01", balance: TL(10_000) });
+    await repo.addCash({ date: "2026-12-02", amount: TL(3_000) });
+    const pot = await repo.addPot({ name: "Tatil", kind: "saving", target: TL(50_000), style: "violet" });
+    const before = (await wallet()).worth.total;
+    const m = await repo.deposit({ date: "2026-12-10", amount: TL(2_000), fromCash: true, potId: pot.id });
+    expect(m).toMatchObject({ type: "transfer", fromAccountId: CASH_ACCOUNT_ID, toAccountId: PROFIT_ACCOUNT_ID });
+    const v = await wallet();
+    expect(v.cash.balance).toBe(TL(1_000));
+    expect(v.worth.total).toBe(before);
+    expect(v.pots[0]!.balance).toBe(TL(2_000));
+    expect(v.cash.entries.map((e) => e.kind)).toEqual(["toAccount", "add"]);
+    // Silinince iki taraf ve kumbara birlikte döner.
+    await repo.deleteMovement(m.id);
+    const after = await wallet();
+    expect(after.cash.balance).toBe(TL(3_000));
+    expect(after.pots[0]!.balance).toBe(0);
+  });
+
   it("cüzdana çekimin silinmesi cüzdandan da düşer", async () => {
     await repo.setBalance({ date: "2026-12-01", balance: TL(10_000) });
     const m = await repo.withdraw({ date: "2026-12-10", amount: TL(500), toCash: true });
