@@ -19,7 +19,7 @@ import {
   type Account,
 } from "../domain/schemas";
 import type { FinansDB } from "./db";
-import { GOLD_ACCOUNT_ID, OTHER_CATEGORY_ID, PROFIT_ACCOUNT_ID } from "./seed";
+import { CASH_ACCOUNT_ID, GOLD_ACCOUNT_ID, OTHER_CATEGORY_ID, PROFIT_ACCOUNT_ID } from "./seed";
 
 /**
  * Yazma fonksiyonları. Her biri:
@@ -258,6 +258,8 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
     installments?: number;
     /** Harcama dönemi kesim günü; sonraki taksitler dönem başlarına yazılır. */
     cutoff?: number;
+    /** Ödeme türü; verilmezse kart. Nakit cüzdandan düşer ve taksitli olamaz. */
+    payment?: Expense["payment"];
   };
 
   /** Girdiyi satırlara çevirir: tek çekimde bir satır, taksitte her ay için bir satır. */
@@ -265,7 +267,10 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
     const title = input.title?.trim() || undefined;
     const note = input.note?.trim() || undefined;
     const count = input.installments ?? 1;
-    const base = { categoryId: input.categoryId, title, note, source: input.source };
+    // Kart varsayılan: alan yalnızca nakitte yazılır (eski kayıtlarla aynı biçim).
+    const payment = input.payment === "cash" ? ("cash" as const) : undefined;
+    if (payment && count > 1) throw new RepoError("invalidInstallment", "Nakit harcama taksitli olamaz.");
+    const base = { categoryId: input.categoryId, title, note, source: input.source, payment };
     if (count <= 1) return [Expense.parse({ id: uuid(), date: input.date, amount: input.amount, ...base })];
     let parts: Kurus[];
     try {
@@ -299,7 +304,7 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
     });
   }
 
-  async function updateExpense(id: string, patch: Partial<Pick<Expense, "date" | "amount" | "categoryId" | "title" | "note">>) {
+  async function updateExpense(id: string, patch: Partial<Pick<Expense, "date" | "amount" | "categoryId" | "title" | "note" | "payment">>) {
     return db.transaction("rw", [db.categories, db.expenses], async () => {
       const current = await getOrThrow(db.expenses, id, "Harcama");
       if (current.installment) throw new RepoError("installmentPlan", "Taksitli harcama plan olarak düzenlenir.");
@@ -483,7 +488,21 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
     return db.transaction("rw", moneyTables, async () => {
       const snap = await getOrThrow(db.snapshots, id, "Bakiye girişi");
       await db.snapshots.delete(id);
-      await checkPots(snap.accountId);
+      if (snap.accountId !== CASH_ACCOUNT_ID) await checkPots(snap.accountId);
+    });
+  }
+
+  /**
+   * Cüzdan sayımı: o günün sonunda cüzdandaki nakit. Kayıtlarla arasındaki fark (kaydedilmemiş
+   * küçük harcamalar, hediye para) böylece düzelir. Aynı gün için ikinci sayım öncekinin yerine geçer.
+   */
+  async function countCash(input: { date: Day; balance: Kurus }): Promise<BalanceSnapshot> {
+    assertNotFuture(input.date);
+    return db.transaction("rw", db.snapshots, async () => {
+      const existing = await db.snapshots.where("[accountId+date]").equals([CASH_ACCOUNT_ID, input.date]).first();
+      const row = BalanceSnapshot.parse({ id: existing?.id ?? uuid(), accountId: CASH_ACCOUNT_ID, date: input.date, balance: input.balance });
+      await db.snapshots.put(row);
+      return row;
     });
   }
 
@@ -546,17 +565,19 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
     potDraws?: readonly PotDraw[];
     /** Kullanıcı açıkça "bir kumbaradan" dediyse: tutarın tamamı o kumbaradan düşülür. */
     fromPotId?: string;
+    /**
+     * Para cüzdana geçer: `withdraw` yerine hesaptan cüzdana bir `transfer` yazılır. Net varlık
+     * değişmez; nakit harcamalar cüzdandan düşer.
+     */
+    toCash?: boolean;
   }) {
     const accountId = input.accountId ?? PROFIT_ACCOUNT_ID;
     const draws = input.fromPotId ? [{ potId: input.fromPotId, amount: input.amount }] : (input.potDraws ?? []);
-    const movement = Movement.parse({
-      type: "withdraw",
-      id: uuid(),
-      date: input.date,
-      accountId,
-      amount: input.amount,
-      potId: draws.length === 1 ? draws[0]!.potId : null,
-    });
+    const movement = Movement.parse(
+      input.toCash
+        ? { type: "transfer", id: uuid(), date: input.date, fromAccountId: accountId, toAccountId: CASH_ACCOUNT_ID, amount: input.amount }
+        : { type: "withdraw", id: uuid(), date: input.date, accountId, amount: input.amount, potId: draws.length === 1 ? draws[0]!.potId : null },
+    );
     assertNotFuture(movement.date);
 
     return db.transaction("rw", moneyTables, async () => {
@@ -794,6 +815,7 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
     setBalance,
     previewBalance,
     deleteSnapshot,
+    countCash,
     setGoldPrice,
     deleteGoldPrice,
     deposit,

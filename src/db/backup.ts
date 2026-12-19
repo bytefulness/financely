@@ -6,7 +6,7 @@ import { findOversell } from "../domain/gold";
 import { checkPots } from "../domain/pots";
 import { Account, BalanceSnapshot, Category, Expense, GoldPrice, GoldTrade, Movement, Pot, PotAllocation, Recurring } from "../domain/schemas";
 import type { FinansDB } from "./db";
-import { GOLD_ACCOUNT_ID, OTHER_CATEGORY_ID, PROFIT_ACCOUNT_ID } from "./seed";
+import { CASH_ACCOUNT_ID, GOLD_ACCOUNT_ID, OTHER_CATEGORY_ID, PROFIT_ACCOUNT_ID, cashAccount } from "./seed";
 
 /**
  * JSON yedek. Dışa aktarma bütün tabloları olduğu gibi yazar; içe aktarma önce
@@ -94,6 +94,8 @@ export function parseBackup(input: string | unknown, today: Day): ParseResult {
   const backup = parsed.data;
   // Başlık alanından önce alınmış yedekler: düzenli ödeme adı notta.
   backup.data.expenses = backup.data.expenses.map(withRecurringTitle);
+  // Cüzdandan önce alınmış yedekler: cüzdan hesabı yok.
+  if (!backup.data.accounts.some((a) => a.id === CASH_ACCOUNT_ID)) backup.data.accounts.push(cashAccount());
   const problem = checkIntegrity(backup.data, today);
   if (problem) return { ok: false, error: problem };
   const counts = Object.fromEntries(TABLES.map((t) => [t, backup.data[t].length])) as Record<Table, number>;
@@ -111,7 +113,7 @@ export function checkIntegrity(d: BackupData, today: Day): string | null {
   }
   const categories = new Set(d.categories.map((c) => c.id));
   const accounts = new Set(d.accounts.map((a) => a.id));
-  if (!categories.has(OTHER_CATEGORY_ID) || !accounts.has(PROFIT_ACCOUNT_ID) || !accounts.has(GOLD_ACCOUNT_ID)) {
+  if (!categories.has(OTHER_CATEGORY_ID) || !accounts.has(PROFIT_ACCOUNT_ID) || !accounts.has(GOLD_ACCOUNT_ID) || !accounts.has(CASH_ACCOUNT_ID)) {
     return "Yedekte temel kayıtlar (Diğer kategorisi, hesaplar) eksik.";
   }
   const pots = new Set(d.pots.map((p) => p.id));

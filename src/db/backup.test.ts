@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { BACKUP_VERSION, backupFileName, exportBackup, parseBackup, restoreBackup, type Backup } from "./backup";
 import { FinansDB } from "./db";
 import { createRepo, type Repo } from "./repo";
-import { OTHER_CATEGORY_ID } from "./seed";
+import { CASH_ACCOUNT_ID, OTHER_CATEGORY_ID } from "./seed";
 
 const TODAY = "2026-12-17";
 const TL = (n: number) => Math.round(n * 100);
@@ -45,6 +45,19 @@ async function fill() {
 const roundTrip = (b: Backup) => JSON.parse(JSON.stringify(b)) as unknown;
 
 describe("yedek", () => {
+  it("cüzdandan önce alınmış yedek açılır, cüzdan hesabı eklenir; nakit harcama korunur", async () => {
+    await fill();
+    await repo.addExpense({ date: "2026-12-02", amount: TL(80), categoryId: OTHER_CATEGORY_ID, payment: "cash" });
+    const backup = roundTrip(await exportBackup(db)) as Backup;
+    const withCash = parseBackup(backup, TODAY);
+    expect(withCash.ok && withCash.backup.data.expenses.filter((e) => e.payment === "cash")).toHaveLength(1);
+    backup.data.accounts = backup.data.accounts.filter((a) => a.id !== CASH_ACCOUNT_ID);
+    const parsed = parseBackup(backup, TODAY);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.backup.data.accounts.map((a) => a.kind).sort()).toEqual(["cash", "gold", "profitShare"]);
+  });
+
   it("başlık alanından önceki yedek: düzenli ödeme adı nottan başlığa taşınır", async () => {
     await fill();
     const backup = roundTrip(await exportBackup(db)) as Backup;
@@ -68,7 +81,7 @@ describe("yedek", () => {
     const parsed = parseBackup(JSON.stringify(backup), TODAY);
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
-    expect(parsed.counts).toMatchObject({ expenses: 1, snapshots: 1, movements: 2, goldTrades: 1, goldPrices: 2, pots: 1, potAllocations: 2, recurring: 1, categories: 8, accounts: 2 });
+    expect(parsed.counts).toMatchObject({ expenses: 1, snapshots: 1, movements: 2, goldTrades: 1, goldPrices: 2, pots: 1, potAllocations: 2, recurring: 1, categories: 8, accounts: 3 });
 
     const other = await freshDb();
     await other.expenses.add({ id: crypto.randomUUID(), date: "2026-01-01", amount: 1, categoryId: OTHER_CATEGORY_ID, source: "manual" });

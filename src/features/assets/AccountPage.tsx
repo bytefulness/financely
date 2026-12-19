@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { PROFIT_ACCOUNT_ID, RepoError, repo } from "../../db";
+import { CASH_ACCOUNT_ID, PROFIT_ACCOUNT_ID, RepoError, repo } from "../../db";
 import { useLedger } from "../../db/queries";
 import { addMonths, monthOf } from "../../domain/dates";
 import type { PeriodReturn } from "../../domain/returns";
@@ -58,6 +58,9 @@ export function AccountPage() {
       rows.push({ id: m.id, kind: "dep", date: m.date, title: "Yatırma", sub: m.potId ? `${potName.get(m.potId) ?? "—"} kumbarasına` : "", amount: m.amount, isSnapshot: false });
     } else if (m.type === "withdraw" && m.accountId === PROFIT_ACCOUNT_ID) {
       rows.push({ id: m.id, kind: "wd", date: m.date, title: "Çekme", sub: drawnByMovement.has(m.id) ? "kumbaradan" : "serbest bakiyeden", amount: -m.amount, isSnapshot: false });
+    } else if (m.type === "transfer" && m.fromAccountId === PROFIT_ACCOUNT_ID && m.toAccountId === CASH_ACCOUNT_ID) {
+      // Cüzdana çekim: kullanıcı için bir çekim; para cüzdana geçer.
+      rows.push({ id: m.id, kind: "wd", date: m.date, title: "Çekme", sub: drawnByMovement.has(m.id) ? "kumbaradan · cüzdana" : "cüzdana", amount: -m.amount, isSnapshot: false });
     } else if (m.type === "transfer" && (m.fromAccountId === PROFIT_ACCOUNT_ID || m.toAccountId === PROFIT_ACCOUNT_ID)) {
       const out = m.fromAccountId === PROFIT_ACCOUNT_ID;
       const detail = m.goldGrams && m.pricePerGram ? `${formatGrams(m.goldGrams)} × ${money.tl(m.pricePerGram)}` : "";
@@ -202,7 +205,9 @@ export function AccountPage() {
             ? deleting.amount > 0
               ? `${money.tl(deleting.amount)} ${deleting.sub} kumbarasından çıkar, serbest bakiyene döner. Hesap bakiyesi değişmez.`
               : `${money.tl(-deleting.amount)} yeniden ${deleting.sub} kumbarasına ayrılır. Hesap bakiyesi değişmez.`
-            : "Bağlı altın işlemi ve kumbara ayırmaları da silinir; oranlar yeniden hesaplanır."}
+            : deleting?.sub.endsWith("cüzdana")
+              ? "Çekilen tutar cüzdandan da düşer; oranlar yeniden hesaplanır."
+              : "Bağlı altın işlemi ve kumbara ayırmaları da silinir; oranlar yeniden hesaplanır."}
       </ConfirmSheet>
     </div>
   );

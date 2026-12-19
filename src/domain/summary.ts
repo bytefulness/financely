@@ -1,4 +1,5 @@
 import { accountView, potsView, type LedgerData } from "./assets";
+import { CASH_ACCOUNT_ID, cashBalanceOn, cashFlows } from "./cash";
 import { CALENDAR, inPeriod, periodOf, type Cutoff } from "./cycle";
 import { addMonths, lastDayOfMonth, monthOf, type Day, type MonthKey } from "./dates";
 import { budgetRatio, categoryTotals, changeRatio, monthlyBudget, totalOf } from "./expenses";
@@ -64,7 +65,9 @@ export function netWorthAt(l: LedgerData, accountId: string, day: Day): Kurus | 
   // O güne kadar fiyat girilmemişse altın maliyetinden sayılır (yoksa ilk fiyat girişi "varlık artışı" görünür).
   const position = goldPosition(l.goldTrades, day);
   const price = latestPrice(l.goldPrices, day);
-  return Math.round(account + (price ? goldValue(position.grams, price.pricePerGram) : position.costBasis));
+  const cashSnaps = l.snapshots.filter((s) => s.accountId === CASH_ACCOUNT_ID);
+  const cash = Math.max(0, cashBalanceOn(cashSnaps, cashFlows(l.movements, l.cashExpenses ?? [], CASH_ACCOUNT_ID), day));
+  return Math.round(account + (price ? goldValue(position.grams, price.pricePerGram) : position.costBasis) + cash);
 }
 
 export function monthReport(input: {
@@ -119,13 +122,16 @@ export function monthReport(input: {
   const withSpend = history.filter((h) => h.total > 0);
   const historyAverage = withSpend.length ? Math.round(withSpend.reduce((s, h) => s + h.total, 0) / withSpend.length) : 0;
 
-  // Hesaba giren/çıkan para (altın aktarımları iç hareket sayılmaz).
+  // Hesaba giren/çıkan para (altın aktarımları iç hareket sayılmaz; cüzdana çekilen para çekim sayılır,
+  // harcandığında harcama olarak ayrıca görünür).
   let deposited = 0;
   let withdrawn = 0;
   for (const m of l.movements) {
     if (m.date > endDay || monthOf(m.date) !== month) continue;
     if (m.type === "deposit" && m.accountId === accountId) deposited += m.amount;
     if (m.type === "withdraw" && m.accountId === accountId) withdrawn += m.amount;
+    if (m.type === "transfer" && m.fromAccountId === accountId && m.toAccountId === CASH_ACCOUNT_ID) withdrawn += m.amount;
+    if (m.type === "transfer" && m.toAccountId === accountId && m.fromAccountId === CASH_ACCOUNT_ID) deposited += m.amount;
   }
   const net = deposited - withdrawn;
   const hasMoney = deposited > 0 || withdrawn > 0 || total > 0;

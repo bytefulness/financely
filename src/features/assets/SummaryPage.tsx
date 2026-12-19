@@ -3,7 +3,7 @@ import { addDays, monthOf } from "../../domain/dates";
 import { monthShort, monthShortIn, shortDate } from "../../domain/format";
 import { formatGrams, formatPercent } from "../../domain/money";
 import { TARGET_ALLOCATION } from "../../domain/portfolio";
-import { BankIcon, GoldIcon } from "../../ui/icons";
+import { BankIcon, CashIcon, GoldIcon } from "../../ui/icons";
 import { useMoney } from "../../ui/privacy";
 import { BackHeader, Card, IconTile } from "../../ui/primitives";
 import { useToday } from "../../ui/useToday";
@@ -17,9 +17,10 @@ export function SummaryPage() {
   const today = useToday();
   const sheets = useAssetSheets();
   if (!view) return null;
-  const { worth, account, gold } = view;
+  const { worth, account, gold, cash } = view;
   const goldShare = worth.share.gold;
   const profitShare = worth.share.profitShare;
+  const cashShare = worth.share.cash;
   const ratePeriods = account.periods.filter((p) => p.annualRate !== null).slice(-4);
   const prevPeriod = ratePeriods.at(-2);
 
@@ -36,23 +37,30 @@ export function SummaryPage() {
           <div
             className="relative flex h-2.5 gap-[3px]"
             role="img"
-            aria-label={`Dağılım: kâr payı ${formatPercent(profitShare, { digits: 0 })}, altın ${formatPercent(goldShare, { digits: 0 })}, altın hedefi %35`}
+            aria-label={`Dağılım: kâr payı ${formatPercent(profitShare, { digits: 0 })}, altın ${formatPercent(goldShare, { digits: 0 })}${cashShare > 0 ? `, nakit ${formatPercent(cashShare, { digits: 0 })}` : ""}, altın hedefi %35`}
           >
             {worth.total > 0 ? (
               <>
                 {profitShare > 0 && <div className="rounded-[5px] bg-white" style={{ flex: profitShare }} />}
                 {goldShare > 0 && <div className="rounded-[5px] bg-gold" style={{ flex: goldShare }} />}
+                {cashShare > 0 && <div className="rounded-[5px] bg-white/45" style={{ flex: cashShare }} />}
               </>
             ) : (
               <div className="flex-1 rounded-[5px] bg-white/25" />
             )}
             <div aria-hidden="true" className="absolute -top-[5px] h-5 w-0.5 rounded-[1px] bg-ink" style={{ left: `${(1 - TARGET_ALLOCATION.gold) * 100}%` }} />
           </div>
-          <div className="flex justify-between text-label">
+          <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 text-label">
             <span className="flex items-center gap-1.5">
               <i className="size-2 rounded-full bg-white" />
               Kâr payı {formatPercent(profitShare, { digits: 0 })}
             </span>
+            {cashShare >= 0.005 && (
+              <span className="flex items-center gap-1.5">
+                <i className="size-2 rounded-full bg-white/45" />
+                Nakit {formatPercent(cashShare, { digits: 0 })}
+              </span>
+            )}
             <span className="flex items-center gap-1.5">
               <i className="size-2 rounded-full bg-gold" />
               Altın {formatPercent(goldShare, { digits: 0 })} · hedef %35
@@ -86,6 +94,18 @@ export function SummaryPage() {
           </span>
           <span className="text-[15px] font-extrabold">{money.tl(gold.value)}</span>
         </Link>
+        {!cash.empty && (
+          <button type="button" onClick={sheets.openCash} className="flex h-[68px] items-center gap-3 border-t border-line-soft text-left">
+            <IconTile size={42}>
+              <CashIcon size={19} />
+            </IconTile>
+            <span className="flex flex-1 flex-col gap-0.5">
+              <span className="text-body font-bold">Cüzdan</span>
+              <span className="text-label text-muted">{cash.lastCount ? `Nakit · ${shortDate(cash.lastCount.date, today)} sayıldı` : "Nakit"}</span>
+            </span>
+            <span className="text-[15px] font-extrabold">{money.tl(cash.balance)}</span>
+          </button>
+        )}
       </Card>
 
       <h2 className="-mb-1 mt-1 text-[16px] font-bold">Kur ve oranlar</h2>

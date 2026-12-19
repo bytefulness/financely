@@ -116,11 +116,12 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
    düğme klavyeyle seçiliyken durur. Dokunmak, 56 px yukarı kaydırmak ya da Esc fişi geldiği yere geri çeker; az
    sürükleme yerine döner. Odak açılışta fişe gider. Hareket azaltmada yalnızca belirir. Düzenleme ve silmede bildirim
    kalır. Ortada yazıcı ağzı olan sürüm denendi, beğenilmedi. three.js kullanılmadı: Web Animations API + CSS mask.
-   Fiş sesleri (`ui/feedback.ts`, dosyasız): `print` her adımda bant geçiren gürültü (kâğıt hışırtısı) step motorun
-   ~70 Hz kesik itişiyle dalgalanır + kısık motor uğultusu; `cut` kesicinin iki kuru tıkırtısı; ardından onay sesi %70;
-   `whoosh` yalnızca kullanıcı kapatınca (süre dolunca ve geri alınca sessiz). Gürültülü efektler çanların 2,8 kHz
-   süzgecinden geçmez. Seviyeler mevcut seslerle eşit (RMS ≈ 0,02). `renderSound` OfflineAudioContext ile dinleme
-   dosyası üretmeye de yarar.
+   Fiş sesleri (`ui/feedback.ts`, dosyasız): `print` her adımda kısık, yumuşak bir sinüs "pıt" (520 Hz, perdesi hafif
+   düşer); `cut` alçalan iki tok "tık" (440 → 330 Hz); ardından onay sesi %70; `whoosh` yalnızca kullanıcı kapatınca
+   (süre dolunca ve geri alınca sessiz), boğuk ve çok kısık hava sesi (1,2 kHz üstü kesik). Kâğıt hışırtısı + step motor
+   + "çıt" (gürültü tabanlı) önce denendi, süzgeçle yumuşatılmış hâli de telefonda sert ve rahatsız edici bulundu:
+   fiş seslerinde gürültü kullanma. Seviyeler onay sesinden kısık (RMS ≈ 0,008).
+   `renderSound` OfflineAudioContext ile dinleme dosyası üretmeye de yarar.
 21. Harcama formunda ekrandaki tuş takımı kaldırıldı (`Keypad`, `amountInput` silindi): tutar `MoneyInput` ile telefonun
    sayı klavyesini açar (`inputMode="decimal"`, yeni harcamada otomatik odak; iOS odakta klavyeyi açmazsa kutuya dokunmak
    yeter). Kutu görünmez kopyayla yazı kadar geniştir, ₺ rakamlara yapışık ortada; uzun tutarda yazı küçülür. Enter
@@ -139,6 +140,28 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
    (`periodForecast`): harcanan (bugüne kadar) + `upcomingPeriods`'un ilk dönemi (eklenmemiş/gecikmiş düzenli ödemeler ve
    ileri tarihli taksitler). Ödenecek yoksa satır çıkmaz; hesap kesim günü varsa "Dönem sonu". Kart oranı sabit olduğu için
    dar kartta (içerik genişliği ≤250px, ≈330px altı ekran) tahmin varken çip satırı gizlenir (`.has-forecast`, container query).
+23. Cüzdan (nakit; `domain/cash.ts`, Dexie sürüm 4): üçüncü hesap `CASH_ACCOUNT_ID` (`kind: "cash"`, sabit kimlik domain'de;
+   sürüm 4 ve eski yedekler ekler). Harcamada `payment` isteğe bağlı: yalnızca nakitte `"cash"` yazılır, yoksa kart (eski
+   kayıtlar). Nakit taksitli olamaz (şema + repo). Formda tarih çipinin yanında Kart | Nakit; son seçim `finans:payment`,
+   nakitte taksit çipi gizlenir. Çek (kâr payı) varsayılan "Cüzdana": `withdraw` yerine hesap → cüzdan `transfer` (tutar
+   yok, gram yok); "Başka yere" eskisi gibi `withdraw`. Cüzdan bakiyesi faizsiz: son sayım + sonraki akışlar (gelen/giden
+   aktarım, nakit harcama); sayım bakiye girişi gibi gün sonudur (`repo.countCash`). Eksiye düşebilir: kartta "Saymak
+   gerek", sheet'te uyarı; net varlığa `max(0, …)` girer. Ay raporunda cüzdana çekim "çekilen" sayılır (tasarruf oranı
+   eskisi gibi). Ana ekranda üçüncü kart: çipsiz `card-wallet` (lacivert + altın ışık), dokununca Cüzdan sheet'i
+   (sayım, bu ay çekilen/harcanan, "Hesaptan cüzdana para çek"). Varlıklar'da altının altında satır, Varlıklarım'da satır
+   ve dağılımda "Nakit". Harcamalar kartında nakit varsa "Nakit ₺X · Kart ₺Y" + nakit payı; aramada Nakit/Kart (`o=nakit|kart`).
+   Satırlarda alt yazıda "Nakit", fişte "ÖDEME NAKİT/KART".
+24. Uygulama kilidi (`ui/lock.ts`, `ui/pin.ts`, `features/lock/LockScreen.tsx`): sunucu yok, kilit bir perde; veriler
+   şifrelenmez. PIN 6 (ya da 4) hane; PBKDF2-SHA256 150k tur + tuz, yalnızca özet `finans:lock`'ta. Kilitliyken
+   `main.tsx` yönlendiriciyi hiç çizmez (sayfalar DOM'da yok), açılınca kaldığı adresten devam. Yanlış denemede 5.'den
+   sonra 30 sn, her 5 yanlışta iki katı (en çok 15 dk; `finans:lockFails`, yenilemek sıfırlamaz). Otomatik kilit:
+   arka planda Hemen / 1 / 5 / 15 dk (varsayılan 1 dk); "Hemen" arka plana geçerken kilitler (uygulama değiştiricide
+   içerik görünmesin). Face ID: WebAuthn platform doğrulayıcısı, `userVerification: required`; imza doğrulanamaz
+   (sunucu yok), UV bayrağı denetlenir. Kilit ekranı açılışta Face ID'yi bir kez kendiliğinden sorar (tarayıcı dokunuş
+   isterse düğme sol altta). PIN unutulursa: Face ID varsa onunla doğrulayıp yeni PIN; yoksa (ya da istenirse) "Verileri
+   sil": Dexie silinir, `finans:*` anahtarları temizlenir, uygulama boş açılır (yedekten geri yüklenebilir). Ayarlar'da
+   kilidi kapatmak ve PIN değiştirmek mevcut PIN'i ister. Tuş takımı ortak `ui/PinPad.tsx` (koyu/açık); telefon klavyesi
+   açılmaz, fiziksel klavye çalışır. iPhone'da ad "Face ID", Mac'te "Touch ID", diğerlerinde "Parmak izi".
 
 ## Tasarımdan çıkarılanlar (kalan ekranlar)
 

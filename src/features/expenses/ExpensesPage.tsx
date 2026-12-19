@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useCategories, useExpensesBetween, useFirstExpenseDay, useRecurring } from "../../db/queries";
+import { isCash } from "../../domain/cash";
 import { monthlyTotal } from "../../domain/recurring";
 import { periodOf, periodRange } from "../../domain/cycle";
 import { addDays, addMonths, type MonthKey } from "../../domain/dates";
@@ -60,6 +61,8 @@ export function ExpensesPage({ month, onMonthChange }: { month: MonthKey; onMont
 
   const catById = useMemo(() => new Map((categories ?? []).map((c) => [c.id, c])), [categories]);
   const total = totalOf(expenses ?? []);
+  // Nakit harcamaya çalışan için: bu dönemin ne kadarı nakit.
+  const cashTotal = totalOf((expenses ?? []).filter(isCash));
   const budget = monthlyBudget(categories ?? []);
   const ratio = budgetRatio(total, budget);
   const [view, setView] = useChartView();
@@ -138,6 +141,14 @@ export function ExpensesPage({ month, onMonthChange }: { month: MonthKey; onMont
           <Link to="/harcamalar/kategoriler" className="text-label font-semibold text-white/80 underline-offset-2 hover:underline">
             Bütçe belirlenmedi · kategorilerden ekle
           </Link>
+        )}
+        {cashTotal > 0 && (
+          <div className="flex items-center justify-between border-t border-white/12 pt-3 text-label">
+            <span className="opacity-80">
+              Nakit {money.tl(cashTotal)} · Kart {money.tl(total - cashTotal)}
+            </span>
+            <span className="glass rounded-full px-2.5 py-1 text-[11px] font-bold">{money.pct(cashTotal / total, { digits: 0 })} nakit</span>
+          </div>
         )}
       </section>
 

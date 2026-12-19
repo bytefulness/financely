@@ -33,4 +33,23 @@ describe("veritabanı sürümleri", () => {
     expect((await db.expenses.get(man))!.title).toBeUndefined();
     db.close();
   });
+
+  it("4: eski veritabanına cüzdan hesabı eklenir", async () => {
+    const name = `migrate-${crypto.randomUUID()}`;
+    names.push(name);
+    const old = new Dexie(name);
+    old.version(1).stores({ accounts: "id", expenses: "id, date, categoryId, [categoryId+date]" });
+    old.version(2).stores({ recurring: "id" });
+    old.version(3).stores({});
+    await old.table("accounts").bulkAdd([
+      { id: "00000000-0000-4000-8000-0000000000a1", kind: "profitShare", name: "Katılım hesabı" },
+      { id: "00000000-0000-4000-8000-0000000000a2", kind: "gold", name: "Altın" },
+    ]);
+    old.close();
+
+    const db = new FinansDB(name);
+    await db.open();
+    expect((await db.accounts.toArray()).map((a) => a.kind).sort()).toEqual(["cash", "gold", "profitShare"]);
+    db.close();
+  });
 });

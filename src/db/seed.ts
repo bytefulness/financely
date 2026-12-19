@@ -1,4 +1,5 @@
 import type { Transaction } from "dexie";
+import { CASH_ACCOUNT_ID } from "../domain/cash";
 import { Account, Category } from "../domain/schemas";
 
 /**
@@ -8,6 +9,8 @@ import { Account, Category } from "../domain/schemas";
 export const OTHER_CATEGORY_ID = "00000000-0000-4000-8000-000000000008";
 export const PROFIT_ACCOUNT_ID = "00000000-0000-4000-8000-0000000000a1";
 export const GOLD_ACCOUNT_ID = "00000000-0000-4000-8000-0000000000a2";
+/** Cüzdan (nakit): sonradan eklendi (sürüm 4); eski veritabanlarına ve yedeklere yükseltmede eklenir. */
+export { CASH_ACCOUNT_ID };
 
 /** Kategori ikon anahtarları; SVG karşılıkları ui/ katmanındadır. */
 export const CATEGORY_ICONS = [
@@ -48,10 +51,15 @@ export function defaultAccounts(): Account[] {
   return [
     Account.parse({ id: PROFIT_ACCOUNT_ID, kind: "profitShare", name: "Katılım hesabı" }),
     Account.parse({ id: GOLD_ACCOUNT_ID, kind: "gold", name: "Altın" }),
+    cashAccount(),
   ];
 }
 
-/** İlk açılışta 8 varsayılan kategori ve iki hesap. */
+export function cashAccount(): Account {
+  return Account.parse({ id: CASH_ACCOUNT_ID, kind: "cash", name: "Cüzdan" });
+}
+
+/** İlk açılışta 8 varsayılan kategori ve üç hesap (kâr payı, altın, cüzdan). */
 export async function seed(tx: Transaction): Promise<void> {
   await tx.table("categories").bulkAdd(defaultCategories());
   await tx.table("accounts").bulkAdd(defaultAccounts());

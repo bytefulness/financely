@@ -12,7 +12,7 @@ import type {
   Recurring,
 } from "../domain/schemas";
 import { withRecurringTitle } from "../domain/expenses";
-import { seed } from "./seed";
+import { cashAccount, seed } from "./seed";
 
 export const DB_NAME = "finans";
 
@@ -57,6 +57,15 @@ export class FinansDB extends Dexie {
             if (next !== e) ref.value = next;
           }),
       );
+
+    // 4: cüzdan (nakit) hesabı; harcamada isteğe bağlı `payment`. Eski harcamalar kart sayılır.
+    this.version(4)
+      .stores({})
+      .upgrade(async (tx) => {
+        const accounts = tx.table<Account, string>("accounts");
+        const cash = cashAccount();
+        if (!(await accounts.get(cash.id))) await accounts.add(cash);
+      });
 
     // Yalnızca veritabanı ilk kez oluşturulduğunda çalışır.
     this.on("populate", (tx) => seed(tx));

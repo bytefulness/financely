@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { formatGrams } from "../../domain/money";
 import { monthShort, shortDate } from "../../domain/format";
-import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon, GoldIcon, PencilIcon, TransferIcon } from "../../ui/icons";
+import { ArrowDownIcon, ArrowUpIcon, CashIcon, ChevronRightIcon, GoldIcon, PencilIcon, TransferIcon } from "../../ui/icons";
 import { useMoney } from "../../ui/privacy";
 import { Card, IconTile } from "../../ui/primitives";
 import { useToday } from "../../ui/useToday";
@@ -66,7 +66,7 @@ export function AssetsPage() {
   const today = useToday();
   const sheets = useAssetSheets();
   if (!view) return null;
-  const { account, gold } = view;
+  const { account, gold, cash } = view;
 
   const series = account.series;
   return (
@@ -136,6 +136,22 @@ export function AssetsPage() {
           <span className="text-[15px] font-extrabold">{money.tl(gold.value)}</span>
           <button type="button" onClick={() => sheets.openGold("price")} className="h-8 rounded-full bg-accent-soft px-2.5 text-label font-bold text-accent-ink">
             Fiyat gir
+          </button>
+        </div>
+      </Card>
+
+      <Card className="flex items-center gap-3.5 px-4 py-3.5">
+        <IconTile size={44}>
+          <CashIcon size={20} />
+        </IconTile>
+        <button type="button" onClick={sheets.openCash} className="flex min-w-0 flex-1 flex-col gap-0.5 text-left">
+          <span className="text-body font-bold">Cüzdan</span>
+          <span className="text-label text-muted">{cash.lastCount ? `Son sayım ${shortDate(cash.lastCount.date, today)}` : "Nakit · henüz sayılmadı"}</span>
+        </button>
+        <div className="flex flex-col items-end gap-1">
+          <span className="text-[15px] font-extrabold">{money.tl(cash.balance)}</span>
+          <button type="button" onClick={sheets.openCash} className="h-8 rounded-full bg-accent-soft px-2.5 text-label font-bold text-accent-ink">
+            Say
           </button>
         </div>
       </Card>

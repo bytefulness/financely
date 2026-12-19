@@ -12,14 +12,21 @@ import { ExpenseRow } from "../expenses/ExpenseRow";
 import { useQuickAdd } from "../quick-add/QuickAdd";
 import { MoneyInput } from "../../ui/MoneyInput";
 
-export type SearchParams = { q?: string; k?: string; min?: number; max?: number; d?: DatePreset };
+export type SearchParams = { q?: string; k?: string; min?: number; max?: number; d?: DatePreset; o?: "nakit" | "kart" };
 
 const DATE_LABELS: Record<DatePreset, string> = { all: "Tümü", "30d": "Son 30 gün", "3m": "Son 3 ay", year: "Bu yıl" };
 /** Çok uzun listede ilk bu kadar satır çizilir; toplam yine hepsinden. */
 const MAX_ROWS = 200;
 
 function toFilter(p: SearchParams): ExpenseFilter {
-  return { text: p.q ?? "", categoryIds: p.k ? p.k.split(",") : [], min: p.min ?? null, max: p.max ?? null, date: p.d ?? "all" };
+  return {
+    text: p.q ?? "",
+    categoryIds: p.k ? p.k.split(",") : [],
+    min: p.min ?? null,
+    max: p.max ?? null,
+    date: p.d ?? "all",
+    payment: p.o === "nakit" ? "cash" : p.o === "kart" ? "card" : null,
+  };
 }
 
 function toParams(f: ExpenseFilter): SearchParams {
@@ -29,6 +36,7 @@ function toParams(f: ExpenseFilter): SearchParams {
   if (f.min !== null) p.min = f.min;
   if (f.max !== null) p.max = f.max;
   if (f.date !== "all") p.d = f.date;
+  if (f.payment) p.o = f.payment === "cash" ? "nakit" : "kart";
   return p;
 }
 
@@ -80,10 +88,27 @@ export function SearchPage({ params, onChange }: { params: SearchParams; onChang
         )}
       </label>
 
-      <div role="group" aria-label="Tarih" className="-mx-5 flex gap-2 overflow-x-auto px-5 [scrollbar-width:none]">
+      <div role="group" aria-label="Tarih ve ödeme" className="-mx-5 flex gap-2 overflow-x-auto px-5 [scrollbar-width:none]">
         {(Object.keys(DATE_LABELS) as DatePreset[]).map((d) => (
           <ChoiceChip key={d} selected={filter.date === d} onClick={() => set({ date: d })} className="flex-none">
             {DATE_LABELS[d]}
+          </ChoiceChip>
+        ))}
+        <span aria-hidden="true" className="my-2.5 w-px flex-none bg-line" />
+        {(
+          [
+            ["cash", "Nakit"],
+            ["card", "Kart"],
+          ] as const
+        ).map(([v, l]) => (
+          <ChoiceChip
+            key={v}
+            selected={filter.payment === v}
+            onClick={() => set({ payment: filter.payment === v ? null : v })}
+            aria-label={`Yalnızca ${l.toLocaleLowerCase("tr")}`}
+            className="flex-none"
+          >
+            {l}
           </ChoiceChip>
         ))}
       </div>

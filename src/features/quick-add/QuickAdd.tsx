@@ -4,6 +4,7 @@ import { RepoError, repo, undoLog } from "../../db";
 import { useCategories, useExpensesBetween } from "../../db/queries";
 import { periodOf, periodRange, periodStartDay } from "../../domain/cycle";
 import { useCutoff } from "../../ui/cycle";
+import { paymentOf, type Payment } from "../../domain/cash";
 import { budgetCrossing, expenseTitle, monthlyBudget, totalOf } from "../../domain/expenses";
 import { INSTALLMENT_OPTIONS, splitInstallments } from "../../domain/installments";
 import { formatTL, parseTL } from "../../domain/money";
@@ -55,6 +56,23 @@ export function QuickAddProvider({ children }: { children: ReactNode }) {
 
 let receiptSeq = 0;
 
+/** Son seçilen ödeme türü: yeni harcama bununla açılır (nakit harcamaya çalışan biri her seferinde seçmesin). */
+const PAYMENT_KEY = "finans:payment";
+function lastPayment(): Payment {
+  try {
+    return localStorage.getItem(PAYMENT_KEY) === "cash" ? "cash" : "card";
+  } catch {
+    return "card";
+  }
+}
+function rememberPayment(p: Payment) {
+  try {
+    localStorage.setItem(PAYMENT_KEY, p);
+  } catch {
+    /* depolama kapalı olabilir */
+  }
+}
+
 function QuickAddForm({
   editing,
   onDone,
@@ -74,6 +92,7 @@ function QuickAddForm({
   // Tutar, kutuda görünen biçimli metin ("2.450,5"); parseTL ile okunur.
   const [amount, setAmount] = useState(editing ? formatTL(plan ? plan.total : editing.amount).slice(1) : "");
   const [count, setCount] = useState<number>(plan?.count ?? 1);
+  const [payment, setPaymentState] = useState<Payment>(() => (editing ? paymentOf(editing) : lastPayment()));
   const [countOpen, setCountOpen] = useState(false);
   const [categoryId, setCategoryId] = useState<string | null>(editing?.categoryId ?? null);
   const [date, setDate] = useState(editing?.date ?? today);
@@ -95,6 +114,15 @@ function QuickAddForm({
     };
   }, [editing]);
 
+  // Nakit taksitli olamaz: nakde geçince taksit kalkar.
+  const setPayment = (p: Payment) => {
+    setPaymentState(p);
+    if (p === "cash") {
+      setCount(1);
+      setCountOpen(false);
+    }
+  };
+
   const selected = categoryId ?? active[0]?.id ?? null;
   const kurus = parseTL(amount) ?? 0;
   const cutoff = useCutoff();
@@ -114,7 +142,7 @@ function QuickAddForm({
     setBusy(true);
     setError(null);
     try {
-      const input = { date, amount: kurus, categoryId: selected, title: title.trim() || undefined, note: note.trim() || undefined };
+      const input = { date, amount: kurus, categoryId: selected, title: title.trim() || undefined, note: note.trim() || undefined, payment };
       // Kayıt ayın toplamını bütçe eşiğinin üstüne taşıyor mu? Bu aya yalnızca ilk taksit düşer;
       // düzenlemede eski satır (ya da planın bu aydaki taksiti) çıkarılır.
       const planId = editing?.installment?.planId;
@@ -125,6 +153,7 @@ function QuickAddForm({
       if (!editing) {
         // Yeni harcama: bildirim yerine fiş; "Geri al" fişin altında.
         const { token } = await undoLog.track(() => repo.addExpense(full));
+        rememberPayment(payment);
         const cat = active.find((c) => c.id === selected);
         const parts = count > 1 ? splitInstallments(kurus, count) : null;
         onReceipt({
@@ -137,6 +166,7 @@ function QuickAddForm({
           today,
           amount: kurus,
           installments: parts ? { count, first: parts[0]!, rest: parts[1]! } : null,
+          payment,
           crossing,
           token,
         });
@@ -173,17 +203,20 @@ function QuickAddForm({
 
       <div className="flex flex-wrap items-center gap-2">
         <DateChip value={date} onChange={setDate} label="Harcama tarihi" />
-        <button
-          type="button"
-          onClick={() => setCountOpen((o) => !o)}
-          aria-expanded={countOpen}
-          className={cx(
-            "h-9 rounded-full px-3.5 text-[13px] font-semibold",
-            count > 1 ? "bg-ink text-white" : "border border-line bg-surface",
-          )}
-        >
-          {count > 1 ? `${count} taksit` : "Taksit"}
-        </button>
+        <PaymentToggle value={payment} onChange={setPayment} />
+        {payment === "card" && (
+          <button
+            type="button"
+            onClick={() => setCountOpen((o) => !o)}
+            aria-expanded={countOpen}
+            className={cx(
+              "h-9 rounded-full px-3.5 text-[13px] font-semibold",
+              count > 1 ? "bg-ink text-white" : "border border-line bg-surface",
+            )}
+          >
+            {count > 1 ? `${count} taksit` : "Taksit"}
+          </button>
+        )}
         {!detailsOpen && (
           <button
             type="button"
@@ -419,6 +452,38 @@ function DetailsBox({
           {left} karakter kaldı
         </span>
       )}
+    </div>
+  );
+}
+
+/**
+ * Kart / Nakit. Küçük iki parçalı çip; basınca tutar kutusundan odağı almaz (klavye açık kalır).
+ * Nakit harcama cüzdandan düşer.
+ */
+function PaymentToggle({ value, onChange }: { value: Payment; onChange: (p: Payment) => void }) {
+  return (
+    <div role="radiogroup" aria-label="Ödeme" className="flex h-9 items-center rounded-full border border-line bg-surface p-[3px]">
+      {(
+        [
+          ["card", "Kart"],
+          ["cash", "Nakit"],
+        ] as const
+      ).map(([v, label]) => (
+        <button
+          key={v}
+          type="button"
+          role="radio"
+          aria-checked={value === v}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => onChange(v)}
+          className={cx(
+            "h-full rounded-full px-3 text-[13px] font-semibold transition-colors",
+            value === v ? "bg-ink text-white" : "text-muted",
+          )}
+        >
+          {label}
+        </button>
+      ))}
     </div>
   );
 }

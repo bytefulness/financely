@@ -7,17 +7,23 @@ export type NetWorth = {
   total: Kurus;
   profitShare: Kurus;
   gold: Kurus;
-  /** Payların oranı (0–1). Toplam 0 ise ikisi de 0. */
-  share: { profitShare: number; gold: number };
+  cash: Kurus;
+  /** Payların oranı (0–1). Toplam 0 ise hepsi 0. */
+  share: { profitShare: number; gold: number; cash: number };
 };
 
-/** Net varlık = tahmini kâr payı bakiyesi + altın değeri. */
-export function netWorth(profitShareBalance: Kurus, goldValue: Kurus): NetWorth {
-  const total = profitShareBalance + goldValue;
+/** Net varlık = tahmini kâr payı bakiyesi + altın değeri + cüzdandaki nakit (eksi sayılmaz). */
+export function netWorth(profitShareBalance: Kurus, goldValue: Kurus, cash: Kurus = 0): NetWorth {
+  const c = Math.max(0, cash);
+  const total = profitShareBalance + goldValue + c;
   return {
     total,
     profitShare: profitShareBalance,
     gold: goldValue,
-    share: total > 0 ? { profitShare: profitShareBalance / total, gold: goldValue / total } : { profitShare: 0, gold: 0 },
+    cash: c,
+    share:
+      total > 0
+        ? { profitShare: profitShareBalance / total, gold: goldValue / total, cash: c / total }
+        : { profitShare: 0, gold: 0, cash: 0 },
   };
 }
