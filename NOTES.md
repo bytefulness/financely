@@ -147,10 +147,13 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
    yok, gram yok); "Başka yere" eskisi gibi `withdraw`. Cüzdan bakiyesi faizsiz: son sayım + sonraki akışlar (gelen/giden
    aktarım, nakit harcama); sayım bakiye girişi gibi gün sonudur (`repo.countCash`). Eksiye düşebilir: kartta "Saymak
    gerek", sheet'te uyarı; net varlığa `max(0, …)` girer. Ay raporunda cüzdana çekim "çekilen" sayılır (tasarruf oranı
-   eskisi gibi). Ana ekranda üçüncü kart: çipsiz `card-wallet` (lacivert + altın ışık), dokununca Cüzdan sheet'i
+   eskisi gibi). Ana ekranda ikinci kart (Harcama → Cüzdan → Net varlık): çipsiz `card-wallet` (lacivert + altın ışık),
+   dokununca Cüzdan sheet'i
    (sayım, bu ay çekilen/harcanan, "Hesaptan cüzdana para çek"). Varlıklar'da altının altında satır, Varlıklarım'da satır
    ve dağılımda "Nakit". Harcamalar kartında nakit varsa "Nakit ₺X · Kart ₺Y" + nakit payı; aramada Nakit/Kart (`o=nakit|kart`).
    Satırlarda alt yazıda "Nakit", fişte "ÖDEME NAKİT/KART".
+   Çip yalnızca harcama (kredi kartı) kartında: Net varlık kartı da çipsiz, `card-gold` (açık altın, koyu kahve yazı),
+   çip yerine cam kutuda yükseliş simgesi. Varlık birikimdir, ödeme aracı değil.
    Elden gelen nakit (hediye, nakit maaş): Cüzdan sheet'inde "Nakit ekle" → cüzdan hesabına `deposit` (isteğe bağlı
    `note` ≤ 40, `repo.addCash`); kâr payına dokunmaz, net varlık artar. Yatır'da cüzdanda nakit varken "Nereden?":
    Dışarıdan (varsayılan, eskisi gibi `deposit`) / Cüzdandan (cüzdan → hesap `transfer`; kumbaraya ayırma da olur).

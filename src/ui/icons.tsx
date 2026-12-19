@@ -143,3 +143,4 @@ export const FingerprintIcon = pathIcon(
   1.8,
 );
 export const LockIcon = pathIcon(["M6 11h12v9H6z", "M8.5 11V8a3.5 3.5 0 0 1 7 0v3"], 1.9);
+export const TrendIcon = pathIcon(["M3 17l6-6 4 4 7-7", "M15 8h5v5"], 2);
