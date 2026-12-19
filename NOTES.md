@@ -151,6 +151,11 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
    (sayım, bu ay çekilen/harcanan, "Hesaptan cüzdana para çek"). Varlıklar'da altının altında satır, Varlıklarım'da satır
    ve dağılımda "Nakit". Harcamalar kartında nakit varsa "Nakit ₺X · Kart ₺Y" + nakit payı; aramada Nakit/Kart (`o=nakit|kart`).
    Satırlarda alt yazıda "Nakit", fişte "ÖDEME NAKİT/KART".
+   Elden gelen nakit (hediye, nakit maaş): Cüzdan sheet'inde "Nakit ekle" → cüzdan hesabına `deposit` (isteğe bağlı
+   `note` ≤ 40, `repo.addCash`); kâr payına dokunmaz, net varlık artar. Yatır'da cüzdanda nakit varken "Nereden?":
+   Dışarıdan (varsayılan, eskisi gibi `deposit`) / Cüzdandan (cüzdan → hesap `transfer`; kumbaraya ayırma da olur).
+   Cüzdan sheet'i: özet, "Nakit ekle | Cüzdanı say", altta son 6 kayıt (`cashEntries`; nakit harcamalar hariç),
+   dokununca silinir (aktarım silinirse hesap tarafı da). "Bu ay giren" = hesaptan çekilen + elden eklenen.
 24. Uygulama kilidi (`ui/lock.ts`, `ui/pin.ts`, `features/lock/LockScreen.tsx`): sunucu yok, kilit bir perde; veriler
    şifrelenmez. PIN 6 (ya da 4) hane; PBKDF2-SHA256 150k tur + tuz, yalnızca özet `finans:lock`'ta. Kilitliyken
    `main.tsx` yönlendiriciyi hiç çizmez (sayfalar DOM'da yok), açılınca kaldığı adresten devam. Yanlış denemede 5.'den

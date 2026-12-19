@@ -97,6 +97,8 @@ export const BalanceSnapshot = z.object({
 });
 export type BalanceSnapshot = z.infer<typeof BalanceSnapshot>;
 
+export const MOVEMENT_NOTE_MAX = 40;
+
 const Deposit = z.object({
   type: z.literal("deposit"),
   id: Id,
@@ -104,6 +106,8 @@ const Deposit = z.object({
   accountId: Id,
   amount: Kurus.positive(),
   potId: Id.nullable(),
+  /** Kısa açıklama ("Maaş", "Hediye"); cüzdana elden gelen nakitte kullanılır. */
+  note: z.string().trim().max(MOVEMENT_NOTE_MAX).optional(),
 });
 const Withdraw = z.object({
   type: z.literal("withdraw"),

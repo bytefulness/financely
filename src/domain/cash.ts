@@ -40,13 +40,37 @@ export function cashBalanceOn(snapshots: readonly Pick<BalanceSnapshot, "date" |
   return total;
 }
 
+/** Cüzdanın kendi kayıtları (nakit harcamalar hariç): silinebilsin diye kimlikleriyle. */
+export type CashEntry =
+  | { kind: "add"; id: string; date: Day; amount: Kurus; note?: string }
+  | { kind: "fromAccount"; id: string; date: Day; amount: Kurus }
+  | { kind: "toAccount"; id: string; date: Day; amount: Kurus }
+  | { kind: "count"; id: string; date: Day; amount: Kurus };
+
+export function cashEntries(snapshots: readonly BalanceSnapshot[], movements: readonly Movement[], cashAccountId: string, today: Day): CashEntry[] {
+  const out: CashEntry[] = [];
+  for (const m of movements) {
+    if (m.date > today) continue;
+    if (m.type === "deposit" && m.accountId === cashAccountId) out.push({ kind: "add", id: m.id, date: m.date, amount: m.amount, note: m.note });
+    else if (m.type === "transfer" && m.toAccountId === cashAccountId) out.push({ kind: "fromAccount", id: m.id, date: m.date, amount: m.amount });
+    else if (m.type === "transfer" && m.fromAccountId === cashAccountId) out.push({ kind: "toAccount", id: m.id, date: m.date, amount: m.amount });
+  }
+  for (const s of snapshots) {
+    if (s.accountId === cashAccountId && s.date <= today) out.push({ kind: "count", id: s.id, date: s.date, amount: s.balance });
+  }
+  // Yeniden eskiye; aynı gün sayım en üstte (gün sonu).
+  return out.sort((a, b) => (a.date === b.date ? (a.kind === "count" ? -1 : b.kind === "count" ? 1 : 0) : a.date < b.date ? 1 : -1));
+}
+
 export type CashView = {
   /** Kayıtlara göre bugün cüzdanda olan; eksi olabilir. */
   balance: Kurus;
   /** Net varlıkta sayılan: eksi değil. */
   worth: Kurus;
   lastCount: Pick<BalanceSnapshot, "id" | "date" | "balance"> | null;
-  /** Bu ay cüzdana giren ve nakit harcanan. */
+  /** Son kayıtlar (en çok 6), yeniden eskiye. */
+  entries: CashEntry[];
+  /** Bu ay cüzdana giren (hesaptan çekilen + elden eklenen) ve nakit harcanan. */
   monthIn: Kurus;
   monthSpent: Kurus;
   /** Hiç kaydı yoksa (sayım, aktarım, nakit harcama) cüzdan gösterilmeyebilir. */
@@ -70,6 +94,7 @@ export function cashView(
     balance,
     worth: Math.max(0, balance),
     lastCount,
+    entries: cashEntries(snapshots, movements, cashAccountId, today).slice(0, 6),
     monthIn: transfers.filter((f) => f.amount > 0 && inMonth(f.date)).reduce((s, f) => s + f.amount, 0),
     monthSpent: cashExpenses.filter((e) => inMonth(e.date)).reduce((s, e) => s + e.amount, 0),
     empty: snaps.length === 0 && transfers.length === 0 && cashExpenses.length === 0,

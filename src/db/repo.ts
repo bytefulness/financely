@@ -492,6 +492,22 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
     });
   }
 
+  /** Cüzdana dışarıdan nakit (elden gelen para, nakit maaş, hediye). Kâr payı hesabına dokunmaz. */
+  async function addCash(input: { date: Day; amount: Kurus; note?: string }) {
+    const movement = Movement.parse({
+      type: "deposit",
+      id: uuid(),
+      date: input.date,
+      accountId: CASH_ACCOUNT_ID,
+      amount: input.amount,
+      potId: null,
+      note: input.note?.trim() || undefined,
+    });
+    assertNotFuture(movement.date);
+    await db.movements.add(movement);
+    return movement;
+  }
+
   /**
    * Cüzdan sayımı: o günün sonunda cüzdandaki nakit. Kayıtlarla arasındaki fark (kaydedilmemiş
    * küçük harcamalar, hediye para) böylece düzelir. Aynı gün için ikinci sayım öncekinin yerine geçer.
@@ -518,17 +534,17 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
 
   // ───────────────────────── para hareketleri ─────────────────────────
 
-  /** Yatırma. Kumbara seçilirse aynı transaction'da tutar kumbaraya ayrılır. */
-  async function deposit(input: { accountId?: string; date: Day; amount: Kurus; potId?: string | null }) {
+  /**
+   * Yatırma. Kumbara seçilirse aynı transaction'da tutar kumbaraya ayrılır. `fromCash` ise para
+   * cüzdandan gelir: `deposit` yerine cüzdan → hesap `transfer` yazılır (net varlık değişmez).
+   */
+  async function deposit(input: { accountId?: string; date: Day; amount: Kurus; potId?: string | null; fromCash?: boolean }) {
     const accountId = input.accountId ?? PROFIT_ACCOUNT_ID;
-    const movement = Movement.parse({
-      type: "deposit",
-      id: uuid(),
-      date: input.date,
-      accountId,
-      amount: input.amount,
-      potId: input.potId ?? null,
-    });
+    const movement = Movement.parse(
+      input.fromCash
+        ? { type: "transfer", id: uuid(), date: input.date, fromAccountId: CASH_ACCOUNT_ID, toAccountId: accountId, amount: input.amount }
+        : { type: "deposit", id: uuid(), date: input.date, accountId, amount: input.amount, potId: input.potId ?? null },
+    );
     assertNotFuture(movement.date);
 
     return db.transaction("rw", moneyTables, async () => {
@@ -816,6 +832,7 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
     previewBalance,
     deleteSnapshot,
     countCash,
+    addCash,
     setGoldPrice,
     deleteGoldPrice,
     deposit,
