@@ -26,6 +26,17 @@ const list = [
 const run = (f: Partial<typeof EMPTY_FILTER>) => filterExpenses(list, { ...EMPTY_FILTER, ...f }, (id) => names[id] ?? "", TODAY).map((x) => x.note ?? x.date);
 
 describe("harcama arama", () => {
+  it("ödeme türü: nakit yalnızca nakitleri, kart alanı olmayan eski kayıtları da getirir", () => {
+    const cash = { ...e("2026-12-12", 2_000, CAFE, "Simitçi"), payment: "cash" as const };
+    const all = [...list, cash];
+    const notes = (payment: "cash" | "card") =>
+      filterExpenses(all, { ...EMPTY_FILTER, payment }, (id) => names[id] ?? "", TODAY).map((x) => x.note ?? x.date);
+    expect(notes("cash")).toEqual(["Simitçi"]);
+    expect(notes("card")).not.toContain("Simitçi");
+    expect(notes("card")).toContain("Çay ve simit");
+    expect(isFilterActive({ ...EMPTY_FILTER, payment: "cash" })).toBe(true);
+  });
+
   it("Türkçe harf ve büyük/küçük harf fark etmez", () => {
     expect(fold("  Çay IŞIK İzmir ğüöş ")).toBe("cay isik izmir guos");
     expect(run({ text: "cay" })).toEqual(["Çay ve simit"]);

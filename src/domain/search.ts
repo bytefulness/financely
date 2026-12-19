@@ -1,5 +1,6 @@
 import { addDays, monthOf, type Day, type MonthKey } from "./dates";
 import type { Kurus } from "./money";
+import { paymentOf, type Payment } from "./cash";
 import type { Expense } from "./schemas";
 
 /**
@@ -18,9 +19,11 @@ export type ExpenseFilter = {
   min: Kurus | null;
   max: Kurus | null;
   date: DatePreset;
+  /** Yalnızca kart ya da yalnızca nakit; null ise hepsi. */
+  payment: Payment | null;
 };
 
-export const EMPTY_FILTER: ExpenseFilter = { text: "", categoryIds: [], min: null, max: null, date: "all" };
+export const EMPTY_FILTER: ExpenseFilter = { text: "", categoryIds: [], min: null, max: null, date: "all", payment: null };
 
 /** Karşılaştırma için sadeleştirir: küçük harf, Türkçe harfler ASCII karşılığına. */
 export function fold(s: string): string {
@@ -51,7 +54,7 @@ export function presetRange(preset: DatePreset, today: Day): { from: Day | null;
 }
 
 export function isFilterActive(f: ExpenseFilter): boolean {
-  return tokens(f.text).length > 0 || f.categoryIds.length > 0 || f.min !== null || f.max !== null || f.date !== "all";
+  return tokens(f.text).length > 0 || f.categoryIds.length > 0 || f.min !== null || f.max !== null || f.date !== "all" || f.payment !== null;
 }
 
 /**
@@ -79,6 +82,7 @@ export function filterExpenses(
     .filter((e) => {
       if (e.date > to || (from && e.date < from)) return false;
       if (cats && !cats.has(e.categoryId)) return false;
+      if (f.payment && paymentOf(e) !== f.payment) return false;
       if (lo !== null && e.amount < lo) return false;
       if (hi !== null && e.amount > hi) return false;
       if (words.length) {

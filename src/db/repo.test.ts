@@ -8,7 +8,7 @@ import { PotInvariantError, potBalance } from "../domain/pots";
 import { accountFlows, estimateBalance } from "../domain/returns";
 import { FinansDB } from "./db";
 import { RepoError, createRepo, type Repo } from "./repo";
-import { GOLD_ACCOUNT_ID, OTHER_CATEGORY_ID, PROFIT_ACCOUNT_ID } from "./seed";
+import { CASH_ACCOUNT_ID, GOLD_ACCOUNT_ID, OTHER_CATEGORY_ID, PROFIT_ACCOUNT_ID } from "./seed";
 
 const TODAY = "2026-12-17";
 const TL = (n: number) => Math.round(n * 100);
@@ -57,7 +57,7 @@ async function rejects<T>(p: Promise<T>, code: string) {
 }
 
 describe("seed", () => {
-  it("ilk açılışta 8 varsayılan kategori ve iki hesap", async () => {
+  it("ilk açılışta 8 varsayılan kategori ve üç hesap", async () => {
     const cats = await db.categories.orderBy("order").toArray();
     expect(cats.map((c) => c.name)).toEqual([
       "Market",
@@ -71,7 +71,7 @@ describe("seed", () => {
     ]);
     expect(cats.at(-1)!.id).toBe(OTHER_CATEGORY_ID);
     expect(cats.every((c) => c.monthlyBudget === null && !c.archived)).toBe(true);
-    expect((await db.accounts.toArray()).map((a) => a.kind).sort()).toEqual(["gold", "profitShare"]);
+    expect((await db.accounts.toArray()).map((a) => a.kind).sort()).toEqual(["cash", "gold", "profitShare"]);
   });
 
   it("yeniden açılışta tekrar eklemez", async () => {
@@ -80,7 +80,7 @@ describe("seed", () => {
     const again = new FinansDB(db.name);
     await again.open();
     expect(await again.categories.count()).toBe(9);
-    expect(await again.accounts.count()).toBe(2);
+    expect(await again.accounts.count()).toBe(3);
     again.close();
   });
 });
@@ -542,5 +542,84 @@ describe("ayrılmamış bakiye", () => {
     expect(view.account.estimate.status).toBe("estimated");
     expect(view.unallocated % 100).toBe(0);
     await repo.allocate({ potId: pot.id, date: TODAY, amount: view.unallocated });
+  });
+});
+
+describe("cüzdan (nakit)", () => {
+  async function wallet() {
+    const [snapshots, movements, goldTrades, goldPrices, pots, potAllocations, cashExpenses] = await Promise.all([
+      db.snapshots.toArray(),
+      db.movements.toArray(),
+      db.goldTrades.toArray(),
+      db.goldPrices.toArray(),
+      db.pots.toArray(),
+      db.potAllocations.toArray(),
+      db.expenses.filter((e) => e.payment === "cash").toArray(),
+    ]);
+    return assetsView({ snapshots, movements, goldTrades, goldPrices, pots, potAllocations, cashExpenses }, PROFIT_ACCOUNT_ID, TODAY);
+  }
+
+  it("cüzdana çekim aktarımdır: hesap azalır, cüzdan artar, net varlık değişmez", async () => {
+    await repo.setBalance({ date: "2026-12-01", balance: TL(10_000) });
+    const before = (await wallet()).worth.total;
+    const m = await repo.withdraw({ date: "2026-12-10", amount: TL(2_000), toCash: true });
+    expect(m).toMatchObject({ type: "transfer", fromAccountId: PROFIT_ACCOUNT_ID, toAccountId: CASH_ACCOUNT_ID });
+    const v = await wallet();
+    expect(v.cash.balance).toBe(TL(2_000));
+    expect(v.cash.monthIn).toBe(TL(2_000));
+    expect(v.account.balance).toBeLessThan(TL(10_000));
+    expect(v.worth.total).toBe(before);
+  });
+
+  it("dışarı çekim cüzdana girmez", async () => {
+    await repo.setBalance({ date: "2026-12-01", balance: TL(10_000) });
+    await repo.withdraw({ date: "2026-12-10", amount: TL(2_000) });
+    expect((await wallet()).cash.balance).toBe(0);
+  });
+
+  it("nakit harcama cüzdandan düşer, kart harcaması düşmez", async () => {
+    await repo.setBalance({ date: "2026-12-01", balance: TL(10_000) });
+    await repo.withdraw({ date: "2026-12-02", amount: TL(1_000), toCash: true });
+    const cat = (await db.categories.toCollection().first())!.id;
+    const cash = await repo.addExpense({ date: "2026-12-05", amount: TL(150), categoryId: cat, payment: "cash" });
+    await repo.addExpense({ date: "2026-12-05", amount: TL(400), categoryId: cat, payment: "card" });
+    await repo.addExpense({ date: "2026-12-06", amount: TL(90), categoryId: cat });
+    expect(cash.payment).toBe("cash");
+    const v = await wallet();
+    expect(v.cash.balance).toBe(TL(850));
+    expect(v.cash.monthSpent).toBe(TL(150));
+    // Kart, alan olmadan saklanır (eski kayıtlarla aynı).
+    expect((await db.expenses.toArray()).filter((e) => e.payment === undefined)).toHaveLength(2);
+  });
+
+  it("nakit harcama taksitli olamaz", async () => {
+    const cat = (await db.categories.toCollection().first())!.id;
+    await rejects(repo.addExpense({ date: "2026-12-05", amount: TL(600), categoryId: cat, payment: "cash", installments: 3 }), "invalidInstallment");
+    expect(await db.expenses.count()).toBe(0);
+  });
+
+  it("sayım bakiyeyi düzeltir; sonraki akışlar sayımın üstüne eklenir; aynı gün ikinci sayım yerine geçer", async () => {
+    const cat = (await db.categories.toCollection().first())!.id;
+    await repo.addExpense({ date: "2026-12-03", amount: TL(200), categoryId: cat, payment: "cash" });
+    expect((await wallet()).cash.balance).toBe(-TL(200));
+    // Eksi cüzdan net varlıktan düşülmez.
+    expect((await wallet()).worth.cash).toBe(0);
+    await repo.countCash({ date: "2026-12-04", balance: TL(500) });
+    await repo.countCash({ date: "2026-12-04", balance: TL(650) });
+    await repo.addExpense({ date: "2026-12-04", amount: TL(50), categoryId: cat, payment: "cash" });
+    await repo.addExpense({ date: "2026-12-08", amount: TL(100), categoryId: cat, payment: "cash" });
+    const v = await wallet();
+    // 4 Aralık'taki harcama sayıma dahil (gün sonu kuralı); yalnızca 8'indeki düşer.
+    expect(v.cash.balance).toBe(TL(550));
+    expect(v.cash.lastCount?.balance).toBe(TL(650));
+    expect(await db.snapshots.where("accountId").equals(CASH_ACCOUNT_ID).count()).toBe(1);
+    await rejects(repo.countCash({ date: "2026-12-18", balance: TL(1) }), "futureDate");
+  });
+
+  it("cüzdana çekimin silinmesi cüzdandan da düşer", async () => {
+    await repo.setBalance({ date: "2026-12-01", balance: TL(10_000) });
+    const m = await repo.withdraw({ date: "2026-12-10", amount: TL(500), toCash: true });
+    await repo.deleteMovement(m.id);
+    expect((await wallet()).cash.balance).toBe(0);
   });
 });

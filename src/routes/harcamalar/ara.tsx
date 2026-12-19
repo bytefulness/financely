@@ -18,6 +18,7 @@ export const Route = createFileRoute("/harcamalar/ara")({
     const max = kurus(s.max);
     if (min !== undefined) out.min = min;
     if (max !== undefined) out.max = max;
+    if (s.o === "nakit" || s.o === "kart") out.o = s.o;
     if (typeof s.d === "string" && (DATE_PRESETS as readonly string[]).includes(s.d) && s.d !== "all") out.d = s.d as DatePreset;
     return out;
   },

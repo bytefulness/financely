@@ -22,6 +22,7 @@ export type ReceiptData = {
   /** Toplam (taksitlide planın toplamı). */
   amount: Kurus;
   installments: { count: number; first: Kurus; rest: Kurus } | null;
+  payment: "card" | "cash";
   crossing: "over" | "near" | null;
   token: UndoToken | null;
 };
@@ -189,7 +190,7 @@ export function Receipt({ data, onClose }: { data: ReceiptData; onClose: () => v
             ref={paperRef}
             role="status"
             tabIndex={-1}
-            aria-label={`Harcama kaydedildi: ${data.title}, ${money.tl(data.amount)}${status ? `. ${status}` : ""}`}
+            aria-label={`Harcama kaydedildi: ${data.title}, ${money.tl(data.amount)}${data.payment === "cash" ? ", nakit" : ""}${status ? `. ${status}` : ""}`}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
@@ -226,6 +227,7 @@ export function Receipt({ data, onClose }: { data: ReceiptData; onClose: () => v
             <Rule />
 
             <div aria-hidden="true" className="flex flex-col gap-1.5 font-mono">
+              <Line label="ÖDEME" value={data.payment === "cash" ? "NAKİT" : "KART"} />
               {data.installments && (
                 <Line label={`${data.installments.count} TAKSİT`} value={`${data.installments.count} × ${money.tl(data.installments.rest)}`} />
               )}

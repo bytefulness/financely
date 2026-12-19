@@ -19,12 +19,15 @@ type Open =
   | { kind: "movement"; type: MovementType; potId?: string }
   | { kind: "balance" }
   | { kind: "gold"; tab: GoldTab }
+  | { kind: "cash" }
   | null;
 
 type Api = {
   openMovement: (type: MovementType, potId?: string) => void;
   openBalance: () => void;
   openGold: (tab?: GoldTab) => void;
+  /** Cüzdan: nakit bakiyesi ve sayım. */
+  openCash: () => void;
 };
 const Ctx = createContext<Api | null>(null);
 
@@ -53,6 +56,7 @@ export function AssetSheetsProvider({ children }: { children: ReactNode }) {
       openMovement: (type, potId) => show({ kind: "movement", type, potId }),
       openBalance: () => show({ kind: "balance" }),
       openGold: (tab = "price") => show({ kind: "gold", tab }),
+      openCash: () => show({ kind: "cash" }),
     }),
     [show],
   );
@@ -68,6 +72,9 @@ export function AssetSheetsProvider({ children }: { children: ReactNode }) {
       </Sheet>
       <Sheet open={open?.kind === "gold"} onClose={close} title="Altın">
         {open?.kind === "gold" && <GoldForm key={key} initial={open.tab} onDone={close} />}
+      </Sheet>
+      <Sheet open={open?.kind === "cash"} onClose={close} title="Cüzdan">
+        {open?.kind === "cash" && <CashForm key={key} onDone={close} onWithdraw={() => api.openMovement("withdraw")} />}
       </Sheet>
     </Ctx.Provider>
   );
@@ -89,6 +96,8 @@ function MovementForm({ initial, initialPotId, onDone }: { initial: MovementType
   const [potId, setPotId] = useState<string | null>(initialPotId ?? null);
   const [source, setSource] = useState<"unallocated" | "pot">(initialPotId && initial === "withdraw" ? "pot" : "unallocated");
   const [direction, setDirection] = useState<"toGold" | "fromGold">("toGold");
+  // Çekilen para varsayılan olarak cüzdana geçer (nakit harcamalar oradan düşer).
+  const [toCash, setToCash] = useState(true);
   const [gramsText, setGramsText] = useState("");
   const [priceText, setPriceText] = useState("");
   const [shortfall, setShortfall] = useState(0);
@@ -137,6 +146,7 @@ function MovementForm({ initial, initialPotId, onDone }: { initial: MovementType
     const pot = potId ? pots.find((p) => p.id === potId) : undefined;
     const inflow = type === "deposit" || (type === "transfer" && direction === "fromGold");
     preview.push({ label: "Hesap bakiyesi", from: balance, to: balance + (inflow ? amount : -amount) });
+    if (type === "withdraw" && toCash) preview.push({ label: "Cüzdan", from: view.cash.balance, to: view.cash.balance + amount });
     if (type === "deposit" && pot) preview.push({ label: pot.name, from: pot.balance, to: pot.balance + amount });
     else if (type === "withdraw" && source === "pot") {
       if (pot) preview.push({ label: pot.name, from: pot.balance, to: pot.balance - amount });
@@ -156,12 +166,12 @@ function MovementForm({ initial, initialPotId, onDone }: { initial: MovementType
         async () => {
           if (type === "deposit") await repo.deposit({ date, amount, potId });
           else if (type === "withdraw") {
-            if (source === "pot") await repo.withdraw({ date, amount, fromPotId: potId! });
-            else await repo.withdraw({ date, amount, potDraws });
+            if (source === "pot") await repo.withdraw({ date, amount, fromPotId: potId!, toCash });
+            else await repo.withdraw({ date, amount, potDraws, toCash });
           } else if (direction === "toGold") await repo.transferToGold({ date, grams: grams!, pricePerGram: price!, potDraws });
           else await repo.transferFromGold({ date, grams: grams!, pricePerGram: price! });
         },
-        goal ? `Yatırma kaydedildi · ${pot!.name} hedefine ulaştı!` : type === "deposit" ? "Yatırma kaydedildi" : type === "withdraw" ? "Çekim kaydedildi" : "Aktarım kaydedildi",
+        goal ? `Yatırma kaydedildi · ${pot!.name} hedefine ulaştı!` : type === "deposit" ? "Yatırma kaydedildi" : type === "withdraw" ? (toCash ? "Çekim kaydedildi · cüzdana geçti" : "Çekim kaydedildi") : "Aktarım kaydedildi",
         goal ? "celebrate" : "success",
       );
       onDone();
@@ -205,6 +215,20 @@ function MovementForm({ initial, initialPotId, onDone }: { initial: MovementType
 
       {type === "withdraw" && (
         <div className="flex flex-col gap-2">
+          <span className="text-label font-semibold text-muted">Nereye?</span>
+          <div className="flex gap-2">
+            <ChoiceChip selected={toCash} onClick={() => setToCash(true)}>
+              Cüzdana
+            </ChoiceChip>
+            <ChoiceChip selected={!toCash} onClick={() => setToCash(false)}>
+              Başka yere
+            </ChoiceChip>
+          </div>
+        </div>
+      )}
+
+      {type === "withdraw" && (
+        <div className="flex flex-col gap-2">
           <span className="text-label font-semibold text-muted">Nereden düşülsün?</span>
           <div role="radiogroup" aria-label="Nereden düşülsün?" className="flex flex-col rounded-[18px] border border-line">
             {(
@@ -238,7 +262,11 @@ function MovementForm({ initial, initialPotId, onDone }: { initial: MovementType
               ))}
             </div>
           )}
-          <span className="text-label leading-snug font-medium text-muted">Çekilen para harcama sayılmaz, getiri hesabından da düşülür.</span>
+          <span className="text-label leading-snug font-medium text-muted">
+            {toCash
+              ? "Para cüzdanına geçer, net varlık değişmez. Nakit harcadıkça cüzdandan düşer."
+              : "Çekilen para harcama sayılmaz, getiri hesabından da düşülür."}
+          </span>
         </div>
       )}
 
@@ -353,6 +381,70 @@ function BalanceForm({ onDone }: { onDone: () => void }) {
       </div>
       <ErrorText>{error}</ErrorText>
       <PrimaryButton onClick={save}>Bakiyeyi kaydet</PrimaryButton>
+    </>
+  );
+}
+
+/**
+ * Cüzdan: kayıtlara göre nakit ve sayım. Sayım, kaydedilmemiş küçük harcamaları ya da elden gelen
+ * parayı düzeltir (bakiye girişi gibi, o günün sonundaki tutar).
+ */
+function CashForm({ onDone, onWithdraw }: { onDone: () => void; onWithdraw: () => void }) {
+  const today = useToday();
+  const money = useMoney();
+  const view = useAssets();
+  const [text, setText] = useState("");
+  const [date, setDate] = useState(today);
+  const [error, setError] = useState<string | null>(null);
+  const cash = view?.cash;
+  const counted = parseTL(text);
+
+  async function save() {
+    setError(null);
+    if (counted === null || counted < 0) return setError("Cüzdandaki tutarı gir.");
+    try {
+      await undoable(() => repo.countCash({ date, balance: counted }), "Cüzdan sayımı kaydedildi", "success");
+      onDone();
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+
+  return (
+    <>
+      <div className="flex flex-col items-center gap-1 pt-1 text-center">
+        <span className="text-label font-semibold text-muted">Kayıtlara göre cüzdanda</span>
+        <span className="text-[34px] leading-none font-extrabold tracking-[-0.03em]">{cash ? money.tl(cash.balance) : "—"}</span>
+        <span className="text-label text-muted">
+          {cash?.lastCount ? `Son sayım ${shortDate(cash.lastCount.date, today)} · ${money.tl(cash.lastCount.balance)}` : "Henüz sayılmadı"}
+        </span>
+      </div>
+      {cash && cash.balance < 0 && (
+        <p className="rounded-[14px] bg-[#FFF3DC] px-3.5 py-2.5 text-label leading-snug font-semibold text-[#7A4B00]">
+          Kayıtlardan fazla nakit harcanmış görünüyor. Cüzdandaki parayı sayıp gir, düzelsin.
+        </p>
+      )}
+      {cash && (cash.monthIn > 0 || cash.monthSpent > 0) && (
+        <div className="grid grid-cols-2 gap-2">
+          <div className="flex flex-col gap-0.5 rounded-[16px] bg-bg px-3.5 py-2.5">
+            <span className="text-label text-muted">Bu ay çekilen</span>
+            <span className="text-[15px] font-bold">{money.tl(cash.monthIn)}</span>
+          </div>
+          <div className="flex flex-col gap-0.5 rounded-[16px] bg-bg px-3.5 py-2.5">
+            <span className="text-label text-muted">Bu ay nakit harcanan</span>
+            <span className="text-[15px] font-bold">{money.tl(cash.monthSpent)}</span>
+          </div>
+        </div>
+      )}
+      <AmountField big label="Cüzdanı say" value={text} onChange={setText} placeholder={cash ? formatTL(Math.max(0, cash.balance)).slice(1) : "0"} />
+      <div className="flex gap-2">
+        <DateChip value={date} onChange={setDate} label="Sayım tarihi" />
+      </div>
+      <ErrorText>{error}</ErrorText>
+      <PrimaryButton onClick={save}>Sayımı kaydet</PrimaryButton>
+      <button type="button" onClick={onWithdraw} className="-mt-1 h-11 text-[14px] font-bold text-accent-ink">
+        Hesaptan cüzdana para çek
+      </button>
     </>
   );
 }

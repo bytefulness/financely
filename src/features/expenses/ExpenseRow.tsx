@@ -1,3 +1,4 @@
+import { isCash } from "../../domain/cash";
 import { expenseTitle } from "../../domain/expenses";
 import { installmentLabel } from "../../domain/installments";
 import type { Category, Expense } from "../../domain/schemas";
@@ -26,7 +27,7 @@ export function ExpenseRow({
 }) {
   const money = useMoney();
   const title = expenseTitle(e, category?.name);
-  const sub = [meta, e.title ? category?.name : null, e.installment && installmentLabel(e.installment)].filter(Boolean).join(" · ");
+  const sub = [meta, e.title ? category?.name : null, e.installment && installmentLabel(e.installment), isCash(e) && "Nakit"].filter(Boolean).join(" · ");
   return (
     <li className="border-b border-line-soft last:border-0">
       <button

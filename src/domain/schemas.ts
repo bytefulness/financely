@@ -56,7 +56,10 @@ export const Expense = z.object({
     .optional(),
   /** Düzenli ödemeden eklendiyse ödemenin kimliği. */
   recurringId: Id.optional(),
-});
+  /** Ödeme türü. Yoksa kart (eski kayıtlar). Nakit harcama cüzdandan düşer; taksitli olamaz. */
+  payment: z.enum(["card", "cash"]).optional(),
+})
+  .refine((e) => !(e.payment === "cash" && e.installment), { message: "Nakit harcama taksitli olamaz", path: ["payment"] });
 export type Expense = z.infer<typeof Expense>;
 
 const Month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
@@ -81,7 +84,7 @@ export type Recurring = z.infer<typeof Recurring>;
 
 export const Account = z.object({
   id: Id,
-  kind: z.enum(["profitShare", "gold"]),
+  kind: z.enum(["profitShare", "gold", "cash"]),
   name: z.string(),
 });
 export type Account = z.infer<typeof Account>;

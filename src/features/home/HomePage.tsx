@@ -6,8 +6,8 @@ import { addDays, addMonths, toEpochDay } from "../../domain/dates";
 import { periodForecast, upcomingPeriods } from "../../domain/upcoming";
 import { useCutoff } from "../../ui/cycle";
 import { budgetRatio, monthlyBudget, monthToDate } from "../../domain/expenses";
-import { greeting, monthFrom, relativeDay } from "../../domain/format";
-import { ChevronRightIcon, EyeIcon, EyeOffIcon } from "../../ui/icons";
+import { greeting, monthFrom, relativeDay, shortDate } from "../../domain/format";
+import { CashIcon, ChevronRightIcon, EyeIcon, EyeOffIcon } from "../../ui/icons";
 import { usePrivacy, useMoney } from "../../ui/privacy";
 import { useProfileName } from "../../ui/profile";
 import { Card, EmptyNote, cx } from "../../ui/primitives";
@@ -100,6 +100,7 @@ export function HomePage() {
         slides={[
           { id: "spend", label: "Bu ay harcama", content: <SpendCard today={today} /> },
           { id: "worth", label: "Net varlık", content: <WorthCard /> },
+          { id: "wallet", label: "Cüzdan", content: <WalletCard today={today} /> },
         ]}
       />
 
@@ -283,5 +284,45 @@ function WorthCard() {
         )}
       </div>
     </Link>
+  );
+}
+
+/** Cüzdan: kayıtlara göre nakit. Kart biçiminde ama çipsiz; dokununca cüzdan (sayım) açılır. */
+function WalletCard({ today }: { today: string }) {
+  const money = useMoney();
+  const view = useAssets();
+  const sheets = useAssetSheets();
+  const cash = view?.cash;
+  const loading = cash === undefined;
+
+  return (
+    <button type="button" onClick={sheets.openCash} className="bank-card card-wallet flex w-full flex-col justify-between p-[18px] text-left">
+      <CardTop title="Cüzdan" />
+      <div className="flex items-center justify-between">
+        <span className="glass flex size-10 items-center justify-center rounded-[14px]" aria-hidden="true">
+          <CashIcon size={20} />
+        </span>
+        {cash && cash.balance < 0 && <span className="glass rounded-full px-2.5 py-1 text-[11px] font-bold">Saymak gerek</span>}
+      </div>
+      <AmountOrSkeleton loading={loading} className="text-[32px] leading-none font-extrabold tracking-[-0.03em]">
+        {money.tl(cash?.balance ?? 0)}
+      </AmountOrSkeleton>
+      <div className="flex items-end justify-between gap-3">
+        {cash?.empty ? (
+          <>
+            <CardField label="Başlangıç">Hesaptan çek ya da cüzdanı say</CardField>
+            <ChevronRightIcon size={16} className="mb-0.5 flex-none opacity-80" />
+          </>
+        ) : (
+          <>
+            <CardField label="Bu ay harcanan">{money.tl(cash?.monthSpent ?? 0)}</CardField>
+            <CardField label="Bu ay çekilen">{money.tl(cash?.monthIn ?? 0)}</CardField>
+            <CardField label="Son sayım" align="right">
+              {cash?.lastCount ? shortDate(cash.lastCount.date, today) : "—"}
+            </CardField>
+          </>
+        )}
+      </div>
+    </button>
   );
 }

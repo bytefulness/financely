@@ -65,7 +65,7 @@ export function useFirstExpenseDay() {
 /** Varlık hesapları için bütün olay kayıtları; tek kullanıcı, küçük veri. */
 export function useLedger() {
   return useCachedLiveQuery("ledger", async () => {
-    const [accounts, snapshots, movements, goldTrades, goldPrices, pots, potAllocations] = await Promise.all([
+    const [accounts, snapshots, movements, goldTrades, goldPrices, pots, potAllocations, cashExpenses] = await Promise.all([
       db.accounts.toArray(),
       db.snapshots.toArray(),
       db.movements.toArray(),
@@ -73,8 +73,10 @@ export function useLedger() {
       db.goldPrices.toArray(),
       db.pots.toArray(),
       db.potAllocations.toArray(),
+      // Cüzdan bakiyesi için nakit harcamalar (tarama: tek kullanıcı, küçük veri).
+      db.expenses.filter((e) => e.payment === "cash").toArray(),
     ]);
-    return { accounts, snapshots, movements, goldTrades, goldPrices, pots, potAllocations };
+    return { accounts, snapshots, movements, goldTrades, goldPrices, pots, potAllocations, cashExpenses };
   }, []);
 }
 

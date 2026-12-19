@@ -1,3 +1,4 @@
+import { CASH_ACCOUNT_ID, cashView, type CashExpense } from "./cash";
 import { addMonths, lastDayOfMonth, monthOf, type Day, type MonthKey } from "./dates";
 import { goldPosition, goldValue, latestPrice, monthPriceChange, unrealizedProfit, type GoldPosition } from "./gold";
 import type { Kurus } from "./money";
@@ -24,6 +25,8 @@ export type LedgerData = {
   goldPrices: GoldPrice[];
   pots: Pot[];
   potAllocations: PotAllocation[];
+  /** Nakit ödenmiş harcamalar (cüzdandan düşer). Eski testlerde yok: boş sayılır. */
+  cashExpenses?: CashExpense[];
 };
 
 export type SeriesPoint = { label: MonthKey | "today"; date: Day; value: Kurus };
@@ -136,13 +139,14 @@ export function potsView(l: LedgerData, accountId: string, accountBalance: Kurus
 export function assetsView(l: LedgerData, accountId: string, today: Day) {
   const account = accountView(l, accountId, today);
   const gold = goldView(l, today);
-  const worth: NetWorth = netWorth(account.balance, gold.value);
+  const cash = cashView(l.snapshots, l.movements, l.cashExpenses ?? [], CASH_ACCOUNT_ID, today);
+  const worth: NetWorth = netWorth(account.balance, gold.value, cash.worth);
   // Kumbara kuralı repo'da kuruş hassasiyetindeki tahminle denetlenir; ayrılmamış tutar da ondan
   // hesaplanır ve tahminde tam liraya AŞAĞI yuvarlanır: ekranda görünenin tamamı her zaman ayrılabilir.
   const estimated = account.estimate.status === "estimated";
   const exact = account.estimate.status === "estimated" ? account.estimate.balance : account.balance;
   const pots = potsView(l, accountId, exact, today);
-  return { account, gold, worth, ...pots, unallocated: estimated ? Math.floor(pots.unallocated / 100) * 100 : pots.unallocated };
+  return { account, gold, cash, worth, ...pots, unallocated: estimated ? Math.floor(pots.unallocated / 100) * 100 : pots.unallocated };
 }
 
 export type AssetsView = ReturnType<typeof assetsView>;

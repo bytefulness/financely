@@ -128,3 +128,5 @@ export const ShieldIcon = pathIcon("M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V
 export const TvIcon = pathIcon("M3 5h18v11H3zM8 20h8M12 16v4");
 export const MountainIcon = pathIcon("M2 20h20M5 20l7-14 7 14M12 6V3");
 export const SearchIcon = pathIcon(["M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z", "M20 20l-4-4"], 2);
+/** Banknot: nakit / cüzdan. */
+export const CashIcon = pathIcon(["M3 6.5h18v11H3z", "M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z", "M6.5 10v4M17.5 10v4"]);
