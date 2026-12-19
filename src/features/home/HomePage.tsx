@@ -7,7 +7,7 @@ import { periodForecast, upcomingPeriods } from "../../domain/upcoming";
 import { useCutoff } from "../../ui/cycle";
 import { budgetRatio, monthlyBudget, monthToDate } from "../../domain/expenses";
 import { greeting, monthFrom, relativeDay, shortDate } from "../../domain/format";
-import { CashIcon, ChevronRightIcon, EyeIcon, EyeOffIcon } from "../../ui/icons";
+import { CashIcon, ChevronRightIcon, EyeIcon, EyeOffIcon, TrendIcon } from "../../ui/icons";
 import { usePrivacy, useMoney } from "../../ui/privacy";
 import { useProfileName } from "../../ui/profile";
 import { Card, EmptyNote, cx } from "../../ui/primitives";
@@ -99,8 +99,8 @@ export function HomePage() {
         label="Özet kartları"
         slides={[
           { id: "spend", label: "Bu ay harcama", content: <SpendCard today={today} /> },
-          { id: "worth", label: "Net varlık", content: <WorthCard /> },
           { id: "wallet", label: "Cüzdan", content: <WalletCard today={today} /> },
+          { id: "worth", label: "Net varlık", content: <WorthCard /> },
         ]}
       />
 
@@ -254,10 +254,12 @@ function WorthCard() {
   const empty = view !== undefined && !view.account.hasSnapshot && view.gold.position.grams === 0;
 
   return (
-    <Link to="/varliklar/ozet" className="bank-card card-violet flex flex-col justify-between p-[18px]">
+    <Link to="/varliklar/ozet" className="bank-card card-gold flex flex-col justify-between p-[18px]">
       <CardTop title="Net varlık" />
       <div className="flex items-center justify-between">
-        <span className="card-chip" aria-hidden="true" />
+        <span className="glass flex size-10 items-center justify-center rounded-[14px]" aria-hidden="true">
+          <TrendIcon size={20} />
+        </span>
         {view?.account.annualRate != null && (
           <span className="glass rounded-full px-2.5 py-1 text-[11px] font-bold">yıllık {money.pct(view.account.annualRate)}</span>
         )}
