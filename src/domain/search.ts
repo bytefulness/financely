@@ -1,6 +1,7 @@
 import { addDays, monthOf, type Day, type MonthKey } from "./dates";
 import type { Kurus } from "./money";
 import { paymentOf, type Payment } from "./cash";
+import { newestFirst } from "./expenses";
 import type { Expense } from "./schemas";
 
 /**
@@ -91,7 +92,7 @@ export function filterExpenses(
       }
       return true;
     })
-    .sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? 1 : -1));
+    .sort(newestFirst);
 }
 
 /** Sonuçları aylara böler (yeniden eskiye), her ayın toplamıyla. */
