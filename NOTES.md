@@ -47,12 +47,12 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
    sheet'i "güncel bakiye değişmez, yalnızca getiri hesabı düzelir" notunu gösterir. Sabit kimlikler: `PROFIT_ACCOUNT_ID`, `GOLD_ACCOUNT_ID`, `OTHER_CATEGORY_ID`.
 
 8. Taksitli harcama: her taksit ayrı `Expense` satırı, `installment: { planId, index, count, total }`. İlk taksit
-   alışveriş günü, sonrakiler izleyen ayların 1'i (ay içinde ileri tarihli kalmasın diye). Artık kuruş ilk taksite.
+   alışveriş günü, sonrakiler izleyen ayların aynı günü (kısa ayda ayın sonu; karar 26). Artık kuruş ilk taksite.
    Yalnızca ilk taksit "gelecek tarih" kuralına tabi. Plan bütün olarak düzenlenir/silinir (`replaceExpense`, `deleteExpense`).
    Son işlemler bugünden sonraki satırları göstermez.
 9. Hesap kesim dönemi: kesim günü c (1–28, `localStorage` `finans:cutoff`, 0 = takvim ayı). Dönem bitiş ayıyla
    adlandırılır: "Ocak" = (14 Ara, 14 Oca] → 15 Ara–14 Oca (`domain/cycle.ts`: `periodRange`, `periodOf`). Harcama,
-   bütçe, haftalar, ay sonu raporu ve geçen dönemle kıyas buna göre; taksitlerin sonrakileri dönem başına (c+1) yazılır.
+   bütçe, haftalar, ay sonu raporu ve geçen dönemle kıyas buna göre; taksitler için karar 26.
    Varlık, getiri ve net varlık hesapları takvim ayında kalır (bakiye kuralları ay sonuna bağlı).
 10. Düzenli ödemeler (`recurring` tablosu, Dexie sürüm 2): saklanan tek durum `lastMonth` (en son eklenen/atlanan ay);
    bekleyenler `domain/recurring.ts` ile hesaplanır, aylar sırayla işlenir (`recurringOrder`). Vade günü kısa ayda ayın son
@@ -179,6 +179,15 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
    girildiği güne yazılmışsa ve düzenli ödemeden gelmiyorsa görünür (`expenseClock`). `useToday` gece yarısı zamanlayıcısına
    ek olarak odak/pageshow/görünürlükte ve dakikada bir yenilenir; Harcamalar rotası dönemi bununla hesaplar (uygulama
    açıkken kesim günü geçince eski dönemde kalıyordu).
+
+26. Taksit tarihleri (`installmentDates`): sonraki taksitler alışverişin ayın günü (17 Ara → 17 Oca → 17 Şub; kısa ayda
+   ayın sonu). Eskiden dönem başına (c+1) yazılıyordu: kesim 28'de 17 Ara'daki alışverişin 2. taksiti 29 Ara'ya düşüp
+   "Bugün" yapılmış harcama gibi görünüyor, takvimde Aralık'a iki taksit yazıyor ve yeni dönemin bütçesini ilk gün
+   dolduruyordu. i. taksit her zaman ilk taksitin döneminden i sonraki döneme düşer; aynı gün o dönemin dışında kalırsa
+   (ay sonu alışverişi) dönemin sınırına çekilir. Böylece süren dönemde ileri tarihli taksit olabilir: düzenli ödeme gibi
+   günü gelene kadar harcama sayılmaz. Harcamalar (toplam, kategori, grafik, liste), ay sonu raporu ve bütçe eşiği süren
+   dönemi bugüne kadar okur; kalanı "ödenecek", Önümüzdeki 7 gün ve Gelecek aylar'da. Eski planlar kendiliğinden
+   taşınmaz; düzenleyip kaydetmek tarihleri yeni kurala göre yeniden yazar.
 
 ## Tasarımdan çıkarılanlar (kalan ekranlar)
 

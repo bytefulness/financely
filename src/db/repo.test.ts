@@ -154,13 +154,13 @@ describe("harcamalar", () => {
 describe("taksitli harcama", () => {
   const market = async () => (await db.categories.toArray()).find((c) => c.name === "Market")!.id;
 
-  it("toplam taksitlere bölünür; ilk taksit bugün, sonrakiler ileriki ayların 1'i", async () => {
+  it("toplam taksitlere bölünür; ilk taksit bugün, sonrakiler ileriki ayların aynı günü", async () => {
     const first = await repo.addExpense({ date: TODAY, amount: TL(1000), categoryId: await market(), installments: 3 });
     const rows = (await db.expenses.toArray()).sort((a, b) => a.installment!.index - b.installment!.index);
     expect(rows.map((r) => [r.date, r.amount, r.installment!.index])).toEqual([
       [TODAY, 33_334, 1],
-      ["2027-01-01", 33_333, 2],
-      ["2027-02-01", 33_333, 3],
+      ["2027-01-17", 33_333, 2],
+      ["2027-02-17", 33_333, 3],
     ]);
     expect(new Set(rows.map((r) => r.installment!.planId)).size).toBe(1);
     expect(rows.every((r) => r.installment!.total === TL(1000) && r.installment!.count === 3)).toBe(true);

@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { ZodError } from "zod";
 import { RepoError, repo, undoLog } from "../../db";
 import { useCategories, useExpensesBetween } from "../../db/queries";
-import { periodOf, periodRange, periodStartDay } from "../../domain/cycle";
+import { periodOf, periodRange } from "../../domain/cycle";
 import { useCutoff } from "../../ui/cycle";
 import { paymentOf, type Payment } from "../../domain/cash";
 import { budgetCrossing, expenseTitle, monthlyBudget, totalOf } from "../../domain/expenses";
@@ -127,7 +127,8 @@ function QuickAddForm({
   const kurus = parseTL(amount) ?? 0;
   const cutoff = useCutoff();
   const range = periodRange(periodOf(date, cutoff), cutoff);
-  const monthExpenses = useExpensesBetween(range.from, range.to);
+  // Bütçe eşiği bugüne kadar harcanana göre: dönemin ileri tarihli taksitleri henüz harcama değil.
+  const monthExpenses = useExpensesBetween(range.from, range.to < today ? range.to : today);
 
   async function save() {
     if (!selected) return;
@@ -197,7 +198,7 @@ function QuickAddForm({
   return (
     <>
       <AmountField value={amount} onChange={setAmount} autoFocus={!editing} />
-      {count > 1 && <InstallmentHint total={kurus} count={count} startDay={periodStartDay(cutoff)} />}
+      {count > 1 && <InstallmentHint total={kurus} count={count} day={Number(date.slice(8, 10))} />}
 
       <CategoryStrip categories={active} selected={selected} onSelect={setCategoryId} />
 
@@ -488,8 +489,8 @@ function PaymentToggle({ value, onChange }: { value: Payment; onChange: (p: Paym
   );
 }
 
-/** "6 taksit × ₺2.000 · ilki bu tarihte, sonrakiler her ayın 1'inde" */
-function InstallmentHint({ total, count, startDay }: { total: number; count: number; startDay: number }) {
+/** "6 taksit × ₺2.000 · sonrakiler her ayın 17. günü" (alışveriş günü; kısa ayda ayın sonu). */
+function InstallmentHint({ total, count, day }: { total: number; count: number; day: number }) {
   if (total < count) return null;
   const parts = splitInstallments(total, count);
   const first = parts[0]!;
@@ -497,7 +498,7 @@ function InstallmentHint({ total, count, startDay }: { total: number; count: num
   return (
     <p className="-mt-2 text-center text-label font-semibold text-muted">
       {count} taksit × {formatTL(rest)}
-      {first !== rest ? ` (ilki ${formatTL(first)})` : ""} · sonrakiler her ayın {startDay === 1 ? "1'inde" : `${startDay}. günü`}
+      {first !== rest ? ` (ilki ${formatTL(first)})` : ""} · sonrakiler her ayın {day}. günü
     </p>
   );
 }

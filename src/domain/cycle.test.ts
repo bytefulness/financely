@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inPeriod, isValidCutoff, periodOf, periodRange, periodStartDay } from "./cycle";
+import { inPeriod, isValidCutoff, periodOf, periodRange } from "./cycle";
 
 describe("harcama dönemi", () => {
   it("takvim ayı (kesim yok)", () => {
@@ -30,11 +30,9 @@ describe("harcama dönemi", () => {
     }
   });
 
-  it("dönem süzgeci, başlangıç günü ve doğrulama", () => {
+  it("dönem süzgeci ve doğrulama", () => {
     const rows = [{ date: "2026-11-14" }, { date: "2026-11-15" }, { date: "2026-12-14" }, { date: "2026-12-15" }];
     expect(inPeriod(rows, "2026-12", 14).map((r) => r.date)).toEqual(["2026-11-15", "2026-12-14"]);
-    expect(periodStartDay(0)).toBe(1);
-    expect(periodStartDay(14)).toBe(15);
     expect(isValidCutoff(14)).toBe(true);
     expect(isValidCutoff(29)).toBe(false);
     expect(isValidCutoff(1.5)).toBe(false);

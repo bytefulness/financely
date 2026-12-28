@@ -34,7 +34,3 @@ export function inPeriod<T extends { date: Day }>(rows: readonly T[], period: Mo
   return rows.filter((r) => r.date >= from && r.date <= to);
 }
 
-/** Dönemin ilk günü ayın kaçı: takvim ayında 1, kesim 14'te 15. */
-export function periodStartDay(cutoff: Cutoff = CALENDAR): number {
-  return cutoff ? cutoff + 1 : 1;
-}
