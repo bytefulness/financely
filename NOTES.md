@@ -136,7 +136,8 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
    aynı işlemde bu ayın vade gününe harcamayı yazar ve `startMonth`/`lastMonth`'u bu aya çeker (`includeThisMonth`; geri
    alınınca ikisi birlikte döner). Varsayılan açık; bu ay düzenli ödemeden gelmeyen, tutarı ya da başlığı/notu ödeme adıyla
    aynı bir harcama varsa kapalı ve uyarı gösterilir (elle girilmiş olabilir).
-   Ay sonu tahmini: ana ekrandaki harcama kartında ve Harcamalar'da bu ay seçiliyken "Ay sonu ≈ ₺Y · +₺X ödenecek"
+   Ay sonu tahmini: Harcamalar'da bu ay seçiliyken "Ay sonu ≈ ₺Y · +₺X ödenecek"; ana ekrandaki harcama kartında yalnızca
+   "Ay sonu ≈ ₺Y" (tam lira; kırılım kartı kalabalıklaştırıyordu, harcama 0 iken iki rakam aynıydı)
    (`periodForecast`): harcanan (bugüne kadar) + `upcomingPeriods`'un ilk dönemi (eklenmemiş/gecikmiş düzenli ödemeler ve
    ileri tarihli taksitler). Ödenecek yoksa satır çıkmaz; hesap kesim günü varsa "Dönem sonu". Kart oranı sabit olduğu için
    dar kartta (içerik genişliği ≤250px, ≈330px altı ekran) tahmin varken çip satırı gizlenir (`.has-forecast`, container query).
