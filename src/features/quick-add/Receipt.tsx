@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, type PointerEvent } from "react";
 import type { UndoToken } from "../../db";
-import type { Day } from "../../domain/dates";
-import { shortDate } from "../../domain/format";
+import type { Day, MonthKey } from "../../domain/dates";
+import { monthLabel, shortDate } from "../../domain/format";
 import type { Kurus } from "../../domain/money";
 import { CategoryIcon } from "../../ui/categoryIcons";
 import { feedback } from "../../ui/feedback";
@@ -21,7 +21,8 @@ export type ReceiptData = {
   today: Day;
   /** Toplam (taksitlide planın toplamı). */
   amount: Kurus;
-  installments: { count: number; first: Kurus; rest: Kurus } | null;
+  /** `last`: son taksitin ekstre dönemi. */
+  installments: { count: number; first: Kurus; rest: Kurus; last: MonthKey } | null;
   payment: "card" | "cash";
   crossing: "over" | "near" | null;
   token: UndoToken | null;
@@ -190,7 +191,9 @@ export function Receipt({ data, onClose }: { data: ReceiptData; onClose: () => v
             ref={paperRef}
             role="status"
             tabIndex={-1}
-            aria-label={`Harcama kaydedildi: ${data.title}, ${money.tl(data.amount)}${data.payment === "cash" ? ", nakit" : ""}${status ? `. ${status}` : ""}`}
+            aria-label={`Harcama kaydedildi: ${data.title}, ${money.tl(data.amount)}${data.payment === "cash" ? ", nakit" : ""}${
+              data.installments ? `, ${data.installments.count} taksit, son taksit ${monthLabel(data.installments.last)}` : ""
+            }${status ? `. ${status}` : ""}`}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
@@ -234,6 +237,7 @@ export function Receipt({ data, onClose }: { data: ReceiptData; onClose: () => v
               {data.installments && data.installments.first !== data.installments.rest && (
                 <Line label="İLK TAKSİT" value={money.tl(data.installments.first)} />
               )}
+              {data.installments && <Line label="SON TAKSİT" value={upper(monthLabel(data.installments.last))} />}
               <div className="flex items-baseline justify-between gap-3">
                 <span className="text-[13px] font-bold tracking-[0.12em]">TOPLAM</span>
                 <span className="min-w-0 truncate text-[28px] font-extrabold tracking-[-0.03em] tabular-nums">{money.tl(data.amount)}</span>

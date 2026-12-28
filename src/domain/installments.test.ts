@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { installmentDates, installmentLabel, splitInstallments } from "./installments";
+import { installmentDates, installmentLabel, installmentSpanLabel, planProgress, splitInstallments } from "./installments";
 
 describe("taksit bölme", () => {
   it("eşit böler, artık kuruş ilk taksite gider, toplam korunur", () => {
@@ -35,5 +35,25 @@ describe("taksit tarihleri", () => {
   });
   it("etiket", () => {
     expect(installmentLabel({ index: 2, count: 6 })).toBe("Taksit 2/6");
+  });
+});
+
+describe("taksit planının ayları ve durumu", () => {
+  it("ekstre dönemleriyle başlangıç → bitiş; bir yıldan uzak bitiş yılıyla", () => {
+    // Kesim 28: 17 Ara Aralık döneminde, 3 taksit Şubat'ta biter.
+    expect(installmentSpanLabel("2026-12-17", 3, "2026-12-29", 28)).toBe("Aralık → Şubat");
+    // Kesim 14: 17 Ara Ocak dönemindedir.
+    expect(installmentSpanLabel("2026-12-17", 3, "2026-12-29", 14)).toBe("Ocak → Mart");
+    expect(installmentSpanLabel("2026-12-17", 12, "2026-12-29")).toBe("Aralık → Kasım");
+    expect(installmentSpanLabel("2026-12-17", 24, "2026-12-29")).toBe("Aralık → Kasım 2028");
+  });
+  it("günü gelen taksitler ödendi sayılır, kalan tutar ve bitiş", () => {
+    const rows = [
+      { date: "2026-12-17", amount: 1_833_334 },
+      { date: "2027-01-17", amount: 1_833_333 },
+      { date: "2027-02-17", amount: 1_833_333 },
+    ];
+    expect(planProgress(rows, "2026-12-29", 28)).toEqual({ paid: 1, count: 3, remaining: 3_666_666, done: false, endLabel: "Şubat'ta biter" });
+    expect(planProgress(rows, "2027-02-17", 28)).toMatchObject({ paid: 3, remaining: 0, done: true, endLabel: "Şubat'ta bitti" });
   });
 });

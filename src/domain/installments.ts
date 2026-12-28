@@ -1,5 +1,6 @@
 import { CALENDAR, periodOf, periodRange, type Cutoff } from "./cycle";
-import { addMonths, daysInMonth, monthOf, type Day } from "./dates";
+import { addMonths, daysInMonth, monthOf, type Day, type MonthKey } from "./dates";
+import { monthIn, monthLabel, monthName } from "./format";
 import type { Kurus } from "./money";
 
 /** Hızlı ekle'de sunulan taksit sayıları (1 = tek çekim). */
@@ -40,4 +41,36 @@ export function installmentDates(first: Day, count: number, cutoff: Cutoff = CAL
 /** "Taksit 2/6" */
 export function installmentLabel(i: { index: number; count: number }): string {
   return `Taksit ${i.index}/${i.count}`;
+}
+
+/** Planın ekstre dönemleri: ilk taksitin dönemi ve son taksitin dönemi. */
+export function installmentSpan(first: Day, count: number, cutoff: Cutoff = CALENDAR): { from: MonthKey; to: MonthKey } {
+  const from = periodOf(first, cutoff);
+  return { from, to: addMonths(from, count - 1) };
+}
+
+/** Bir yıldan uzak dönem yılıyla yazılır; yakın olanlarda ay adı yeter ("Şubat" yarın da bu Şubat'tır). */
+const far = (m: MonthKey, today: Day, cutoff: Cutoff) => m > addMonths(periodOf(today, cutoff), 11);
+const shortMonth = (m: MonthKey, today: Day, cutoff: Cutoff) => (far(m, today, cutoff) ? monthLabel(m) : monthName(m));
+
+/** "Aralık → Şubat"; bir yıldan uzak bitişte yılıyla: "Aralık → Mart 2028". */
+export function installmentSpanLabel(first: Day, count: number, today: Day, cutoff: Cutoff = CALENDAR): string {
+  const { from, to } = installmentSpan(first, count, cutoff);
+  return `${shortMonth(from, today, cutoff)} → ${shortMonth(to, today, cutoff)}`;
+}
+
+export type PlanProgress = { paid: number; count: number; remaining: Kurus; done: boolean; endLabel: string };
+
+/**
+ * Kayıtlı planın durumu: günü gelmiş taksit sayısı, kalan tutar ve bitiş. `endLabel`
+ * "Şubat'ta biter" / "Şubat'ta bitti"; bir yıldan uzaksa "son taksit Mart 2028".
+ */
+export function planProgress(rows: readonly { date: Day; amount: Kurus }[], today: Day, cutoff: Cutoff = CALENDAR): PlanProgress {
+  const paid = rows.filter((r) => r.date <= today).length;
+  const remaining = rows.filter((r) => r.date > today).reduce((s, r) => s + r.amount, 0);
+  const done = paid === rows.length;
+  const last = rows.reduce((m, r) => (r.date > m ? r.date : m), rows[0]?.date ?? today);
+  const end = periodOf(last, cutoff);
+  const endLabel = far(end, today, cutoff) ? `son taksit ${monthLabel(end)}` : `${monthIn(end)} ${done ? "bitti" : "biter"}`;
+  return { paid, count: rows.length, remaining, done, endLabel };
 }

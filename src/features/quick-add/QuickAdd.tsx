@@ -6,7 +6,7 @@ import { periodOf, periodRange } from "../../domain/cycle";
 import { useCutoff } from "../../ui/cycle";
 import { paymentOf, type Payment } from "../../domain/cash";
 import { budgetCrossing, expenseTitle, monthlyBudget, totalOf } from "../../domain/expenses";
-import { INSTALLMENT_OPTIONS, splitInstallments } from "../../domain/installments";
+import { INSTALLMENT_OPTIONS, installmentSpan, installmentSpanLabel, planProgress, splitInstallments, type PlanProgress } from "../../domain/installments";
 import { formatTL, parseTL } from "../../domain/money";
 import { EXPENSE_NOTE_MAX, EXPENSE_TITLE_MAX, type Category, type Expense } from "../../domain/schemas";
 import { CategoryIcon } from "../../ui/categoryIcons";
@@ -17,6 +17,7 @@ import { MoneyInput } from "../../ui/MoneyInput";
 import { ErrorText, PrimaryButton, cx } from "../../ui/primitives";
 import { Sheet } from "../../ui/Sheet";
 import { undoable } from "../../ui/undoable";
+import { useMoney } from "../../ui/privacy";
 import { useToday } from "../../ui/useToday";
 import { Receipt, type ReceiptData } from "./Receipt";
 
@@ -105,10 +106,17 @@ function QuickAddForm({
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
+  // Taksitli düzenlemede planın bütün satırları: tarih ilk taksitten, durum (kaç taksit geçti) hepsinden.
+  const [planRows, setPlanRows] = useState<Expense[] | null>(null);
   useEffect(() => {
-    if (!editing?.installment || editing.installment.index === 1) return;
+    if (!editing?.installment) return;
+    const fromLater = editing.installment.index !== 1;
     let live = true;
-    void repo.getExpensePlan(editing.id).then((rows) => live && rows[0] && setDate(rows[0].date));
+    void repo.getExpensePlan(editing.id).then((rows) => {
+      if (!live || !rows[0]) return;
+      setPlanRows(rows);
+      if (fromLater) setDate(rows[0].date);
+    });
     return () => {
       live = false;
     };
@@ -129,6 +137,10 @@ function QuickAddForm({
   const range = periodRange(periodOf(date, cutoff), cutoff);
   // Bütçe eşiği bugüne kadar harcanana göre: dönemin ileri tarihli taksitleri henüz harcama değil.
   const monthExpenses = useExpensesBetween(range.from, range.to < today ? range.to : today);
+
+  // Kayıtlı plan olduğu gibi duruyorsa onun durumu, tutar/sayı/tarih değiştiyse yeni planın ayları gösterilir.
+  const unchangedPlan =
+    plan && planRows && planRows[0] && count === plan.count && kurus === plan.total && date === planRows[0].date ? planRows : null;
 
   async function save() {
     if (!selected) return;
@@ -166,7 +178,7 @@ function QuickAddForm({
           date,
           today,
           amount: kurus,
-          installments: parts ? { count, first: parts[0]!, rest: parts[1]! } : null,
+          installments: parts ? { count, first: parts[0]!, rest: parts[1]!, last: installmentSpan(date, count, cutoff).to } : null,
           payment,
           crossing,
           token,
@@ -198,7 +210,12 @@ function QuickAddForm({
   return (
     <>
       <AmountField value={amount} onChange={setAmount} autoFocus={!editing} />
-      {count > 1 && <InstallmentHint total={kurus} count={count} day={Number(date.slice(8, 10))} />}
+      {count > 1 &&
+        (unchangedPlan ? (
+          <PlanStatus progress={planProgress(unchangedPlan, today, cutoff)} />
+        ) : (
+          <InstallmentHint total={kurus} count={count} span={installmentSpanLabel(date, count, today, cutoff)} />
+        ))}
 
       <CategoryStrip categories={active} selected={selected} onSelect={setCategoryId} />
 
@@ -489,8 +506,8 @@ function PaymentToggle({ value, onChange }: { value: Payment; onChange: (p: Paym
   );
 }
 
-/** "6 taksit × ₺2.000 · sonrakiler her ayın 17. günü" (alışveriş günü; kısa ayda ayın sonu). */
-function InstallmentHint({ total, count, day }: { total: number; count: number; day: number }) {
+/** "3 taksit × ₺18.333,33 · Aralık → Şubat": ilk ve son taksitin ekstre dönemi. */
+function InstallmentHint({ total, count, span }: { total: number; count: number; span: string }) {
   if (total < count) return null;
   const parts = splitInstallments(total, count);
   const first = parts[0]!;
@@ -498,7 +515,18 @@ function InstallmentHint({ total, count, day }: { total: number; count: number; 
   return (
     <p className="-mt-2 text-center text-label font-semibold text-muted">
       {count} taksit × {formatTL(rest)}
-      {first !== rest ? ` (ilki ${formatTL(first)})` : ""} · sonrakiler her ayın {day}. günü
+      {first !== rest ? ` (ilki ${formatTL(first)})` : ""} · <span className="whitespace-nowrap">{span}</span>
+    </p>
+  );
+}
+
+/** Kayıtlı planın durumu: "1/3 ödendi · kalan ₺36.666,66 · Şubat'ta biter". */
+function PlanStatus({ progress: p }: { progress: PlanProgress }) {
+  const money = useMoney();
+  return (
+    <p className="-mt-2 text-center text-label font-semibold text-muted">
+      {p.paid}/{p.count} ödendi
+      {!p.done && <> · kalan {money.tl(p.remaining)}</>} · <span className="whitespace-nowrap">{p.endLabel}</span>
     </p>
   );
 }
