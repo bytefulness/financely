@@ -220,8 +220,9 @@ function SpendCard({ today }: { today: string }) {
           {money.tl(mtd.current)}
         </AmountOrSkeleton>
         {forecast && !loading && (
+          // Kartta yalnızca tahmin, tam lira: "ödenecek" kırılımı Harcamalar'da (harcama 0 iken iki rakam aynıydı).
           <span className="truncate text-[12px] font-semibold opacity-80">
-            {cutoff ? "Dönem sonu" : "Ay sonu"} ≈ {money.tl(forecast.total)} · +{money.tl(forecast.pending)} ödenecek
+            {cutoff ? "Dönem sonu" : "Ay sonu"} ≈ {money.tl(forecast.total, { decimals: 0 })}
           </span>
         )}
       </div>
