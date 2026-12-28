@@ -189,6 +189,13 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
    dönemi bugüne kadar okur; kalanı "ödenecek", Önümüzdeki 7 gün ve Gelecek aylar'da. Eski planlar kendiliğinden
    taşınmaz; düzenleyip kaydetmek tarihleri yeni kurala göre yeniden yazar.
 
+27. Taksit planının ayları (`installmentSpan`, `installmentSpanLabel`, `planProgress`): yeni taksit seçilince ipucu
+   "3 taksit × ₺X · Aralık → Şubat" (ilk ve son taksitin ekstre dönemi; "her ayın 17. günü" yerine). Düzenlemede kayıtlı
+   plan olduğu gibi duruyorsa "1/3 ödendi · kalan ₺Y · Şubat'ta biter" (günü gelen taksit ödendi sayılır; hepsi geçtiyse
+   "bitti"); tutar, sayı ya da tarih değişince yeni planın ayları. Bir yıldan uzak dönem yılıyla yazılır ("Kasım 2028",
+   "son taksit Mart 2028"; yıl + ek uyumu kurulmadı). Fişte "SON TAKSİT ŞUBAT 2027" (her zaman yıllı). Liste satırları
+   "Taksit 2/3" olarak kalır.
+
 ## Tasarımdan çıkarılanlar (kalan ekranlar)
 
 **Varlıklar** (`/varliklar`): başlık + "Hareketler ›" hapı → `/varliklar/hesap`. Mor kart: "Kâr payı hesabı ›",
