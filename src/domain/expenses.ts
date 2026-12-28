@@ -26,6 +26,16 @@ export function withRecurringTitle<T extends Pick<Expense, "title" | "note" | "r
   return { ...rest, title: note } as T;
 }
 
+/**
+ * Yeniden eskiye: önce gün, aynı günde kayıt anı (`createdAt`). Kayıt anı olmayan eski
+ * satırlar günün sonuna düşer; aralarında kimlik sırası (sabit kalsın diye).
+ */
+export function newestFirst(a: Pick<Expense, "date" | "createdAt" | "id">, b: Pick<Expense, "date" | "createdAt" | "id">): number {
+  if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+  const t = (b.createdAt ?? 0) - (a.createdAt ?? 0);
+  return t || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+
 export function inMonth<T extends ExpenseLike>(expenses: readonly T[], month: MonthKey): T[] {
   return expenses.filter((e) => monthOf(e.date) === month);
 }

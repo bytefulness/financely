@@ -16,6 +16,7 @@ import {
   monthlyBuckets,
   expenseTitle,
   withRecurringTitle,
+  newestFirst,
 } from "./expenses";
 import { dateChipLabel, greeting, monthFrom, monthIn, monthLabel, monthShortIn, percentWithSuffix, relativeDay, shortDate } from "./format";
 
@@ -247,5 +248,18 @@ describe("başlık", () => {
     expect(withRecurringTitle(manual)).toBe(manual);
     const done = { recurringId: "r", title: "Kira", note: "Ocak" };
     expect(withRecurringTitle(done)).toBe(done);
+  });
+});
+
+describe("yeniden eskiye sıra", () => {
+  it("önce gün, aynı günde son girilen üstte; kayıt anı olmayan eski satırlar günün sonunda", () => {
+    const rows = [
+      { id: "a", date: "2026-12-27", createdAt: 5 },
+      { id: "b", date: "2026-12-28", createdAt: 100 },
+      { id: "c", date: "2026-12-28" },
+      { id: "d", date: "2026-12-28", createdAt: 300 },
+      { id: "e", date: "2026-12-28", createdAt: 200 },
+    ];
+    expect([...rows].sort(newestFirst).map((r) => r.id)).toEqual(["d", "e", "b", "c", "a"]);
   });
 });

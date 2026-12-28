@@ -171,6 +171,14 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
    kilidi kapatmak ve PIN değiştirmek mevcut PIN'i ister. Tuş takımı ortak `ui/PinPad.tsx` (koyu/açık); telefon klavyesi
    açılmaz, fiziksel klavye çalışır. iPhone'da ad "Face ID", Mac'te "Touch ID", diğerlerinde "Parmak izi".
 
+25. Harcamanın kayıt anı (`createdAt`, ms, isteğe bağlı; dizin yok, Dexie sürümü değişmedi): `repo.addExpense` ve düzenli
+   ödeme eklemeleri yazar (taksitlerin hepsi aynı anı taşır), `replaceExpense` korur (eski kayıtta yoksa yine yok).
+   Listeler `newestFirst` ile sıralanır: gün, sonra kayıt anı; anı olmayan eski satırlar günün sonunda. Son işlemler
+   sorgusu sınırdaki günün hepsini alıp sıralar (dizin aynı günü kimlik sırasıyla verir). Satırda saat yalnızca harcama
+   girildiği güne yazılmışsa ve düzenli ödemeden gelmiyorsa görünür (`expenseClock`). `useToday` gece yarısı zamanlayıcısına
+   ek olarak odak/pageshow/görünürlükte ve dakikada bir yenilenir; Harcamalar rotası dönemi bununla hesaplar (uygulama
+   açıkken kesim günü geçince eski dönemde kalıyordu).
+
 ## Tasarımdan çıkarılanlar (kalan ekranlar)
 
 **Varlıklar** (`/varliklar`): başlık + "Hareketler ›" hapı → `/varliklar/hesap`. Mor kart: "Kâr payı hesabı ›",

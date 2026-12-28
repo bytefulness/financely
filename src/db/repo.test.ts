@@ -203,6 +203,24 @@ describe("taksitli harcama", () => {
     expect(r.id).toBe(e.id);
     expect((await db.expenses.get(e.id))!.amount).toBe(TL(70));
   });
+
+  it("kayıt anı yazılır, düzenlemede korunur; taksitlerin hepsi aynı anı taşır", async () => {
+    let clock = 1_000;
+    const r = createRepo(db, { today: () => TODAY, now: () => clock });
+    const cat = await market();
+    const e = await r.addExpense({ date: TODAY, amount: TL(50), categoryId: cat });
+    expect(e.createdAt).toBe(1_000);
+    clock = 2_000;
+    const edited = await r.replaceExpense(e.id, { date: TODAY, amount: TL(70), categoryId: cat, installments: 3 });
+    expect((await r.getExpensePlan(edited.id)).map((x) => x.createdAt)).toEqual([1_000, 1_000, 1_000]);
+  });
+
+  it("kayıt anı olmayan eski satır düzenlenince de anı olmaz (gün içi sırası değişmesin)", async () => {
+    const cat = await market();
+    await db.expenses.add({ id: "old", date: TODAY, amount: TL(10), categoryId: cat, source: "manual" });
+    const r = await repo.replaceExpense("old", { date: TODAY, amount: TL(20), categoryId: cat });
+    expect(r.createdAt).toBeUndefined();
+  });
 });
 
 describe("bakiye ve fiyat girişleri", () => {

@@ -1,5 +1,6 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import type { Day } from "../domain/dates";
+import { newestFirst } from "../domain/expenses";
 import { db } from "./db";
 
 /**
@@ -34,7 +35,15 @@ export function useExpensesBetween(from: Day, to: Day) {
 export function useRecentExpenses(limit: number, today: Day) {
   return useCachedLiveQuery(
     `recent:${limit}:${today}`,
-    () => db.expenses.where("date").belowOrEqual(today).reverse().limit(limit).toArray(),
+    async () => {
+      // Dizin yalnızca güne göre sıralar; aynı günün satırları kimlik sırasıyla gelir. Sınırdaki
+      // günün hepsi alınıp kayıt anına göre sıralanır, yoksa son girilen harcama görünmeyebilir.
+      const head = await db.expenses.where("date").belowOrEqual(today).reverse().limit(limit).toArray();
+      const oldest = head.at(-1);
+      if (!oldest) return [];
+      const rows = await db.expenses.where("date").between(oldest.date, today, true, true).toArray();
+      return rows.sort(newestFirst).slice(0, limit);
+    },
     [limit, today],
   );
 }

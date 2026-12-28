@@ -65,11 +65,13 @@ export type WithdrawalPreview = {
 export type RepoOptions = {
   /** Bugünün günü. Testlerde sabitlenir. */
   today?: () => Day;
+  /** Şu an (ms); harcamanın kayıt anı. Testlerde sabitlenir. */
+  now?: () => number;
 };
 
 const uuid = () => crypto.randomUUID();
 
-export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOptions = {}) {
+export function createRepo(db: FinansDB, { today = () => localToday(), now = () => Date.now() }: RepoOptions = {}) {
   // ───────────────────────── yardımcılar ─────────────────────────
 
   function assertNotFuture(date: Day) {
@@ -263,14 +265,14 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
   };
 
   /** Girdiyi satırlara çevirir: tek çekimde bir satır, taksitte her ay için bir satır. */
-  function expenseRows(input: ExpenseInput): Expense[] {
+  function expenseRows(input: ExpenseInput, createdAt: number | undefined): Expense[] {
     const title = input.title?.trim() || undefined;
     const note = input.note?.trim() || undefined;
     const count = input.installments ?? 1;
     // Kart varsayılan: alan yalnızca nakitte yazılır (eski kayıtlarla aynı biçim).
     const payment = input.payment === "cash" ? ("cash" as const) : undefined;
     if (payment && count > 1) throw new RepoError("invalidInstallment", "Nakit harcama taksitli olamaz.");
-    const base = { categoryId: input.categoryId, title, note, source: input.source, payment };
+    const base = { categoryId: input.categoryId, title, note, source: input.source, payment, createdAt };
     if (count <= 1) return [Expense.parse({ id: uuid(), date: input.date, amount: input.amount, ...base })];
     let parts: Kurus[];
     try {
@@ -294,7 +296,7 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
   }
 
   async function addExpense(input: ExpenseInput): Promise<Expense> {
-    const rows = expenseRows(input);
+    const rows = expenseRows(input, now());
     // Yalnızca ilk taksit bugüne kadar olmalı; sonrakiler planın geleceğidir.
     assertNotFuture(rows[0]!.date);
     return db.transaction("rw", [db.categories, db.expenses], async () => {
@@ -321,12 +323,14 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
    * Taksitli satırda `input.date` planın ilk taksitinin tarihi, `amount` toplamdır.
    */
   async function replaceExpense(id: string, input: ExpenseInput): Promise<Expense> {
-    const rows = expenseRows(input);
-    assertNotFuture(rows[0]!.date);
+    // İlk satırın günü girilen gündür (sonraki taksitler planın geleceği).
+    assertNotFuture(input.date);
     return db.transaction("rw", [db.categories, db.expenses], async () => {
       const current = await getOrThrow(db.expenses, id, "Harcama");
       if (input.categoryId !== current.categoryId) await assertActiveCategory(input.categoryId);
       const old = await planOf(current);
+      // Düzenleme kayıt anını değiştirmez (liste sırası yerinde kalsın); eski kayıtta yoksa yine yok.
+      const rows = expenseRows(input, old[0]?.createdAt ?? current.createdAt);
       await db.expenses.bulkDelete(old.map((r) => r.id));
       // Tek çekim kalırsa kimliği korunur.
       if (rows.length === 1 && !current.installment) rows[0] = { ...rows[0]!, id: current.id };
@@ -366,7 +370,15 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
   async function writeSkippedMonth(row: Recurring): Promise<Expense | null> {
     const month = monthOf(today());
     if (!skippedThisMonth(row.startMonth, row.day, today())) return null;
-    const expense = Expense.parse({ id: uuid(), date: dueDate(month, row.day), amount: row.amount, categoryId: row.categoryId, title: row.name, recurringId: row.id });
+    const expense = Expense.parse({
+      id: uuid(),
+      date: dueDate(month, row.day),
+      amount: row.amount,
+      categoryId: row.categoryId,
+      title: row.name,
+      recurringId: row.id,
+      createdAt: now(),
+    });
     await db.expenses.add(expense);
     row.startMonth = month;
     if (!row.lastMonth) row.lastMonth = month;
@@ -424,7 +436,7 @@ export function createRepo(db: FinansDB, { today = () => localToday() }: RepoOpt
       let categoryId = r.categoryId;
       const cat = await db.categories.get(categoryId);
       if (!cat || cat.archived) categoryId = OTHER_CATEGORY_ID;
-      const row = Expense.parse({ id: uuid(), date: occ.date, amount: amount ?? r.amount, categoryId, title: r.name, recurringId: r.id });
+      const row = Expense.parse({ id: uuid(), date: occ.date, amount: amount ?? r.amount, categoryId, title: r.name, recurringId: r.id, createdAt: now() });
       await db.expenses.add(row);
       await db.recurring.update(id, { lastMonth: month });
       return row;

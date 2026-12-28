@@ -58,6 +58,8 @@ export const Expense = z.object({
   recurringId: Id.optional(),
   /** Ödeme türü. Yoksa kart (eski kayıtlar). Nakit harcama cüzdandan düşer; taksitli olamaz. */
   payment: z.enum(["card", "cash"]).optional(),
+  /** Kaydın girildiği an (ms). Aynı günün harcamalarını sıralar; eski kayıtlarda yok. */
+  createdAt: z.number().int().nonnegative().optional(),
 })
   .refine((e) => !(e.payment === "cash" && e.installment), { message: "Nakit harcama taksitli olamaz", path: ["payment"] });
 export type Expense = z.infer<typeof Expense>;

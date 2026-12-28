@@ -7,7 +7,7 @@ import { periodOf, periodRange } from "../../domain/cycle";
 import { addDays, addMonths, type MonthKey } from "../../domain/dates";
 import { periodForecast, upcomingPeriods } from "../../domain/upcoming";
 import { periodSpan, useCutoff } from "../../ui/cycle";
-import { budgetRatio, categoryTotals, dailyBuckets, monthlyBudget, monthlyBuckets, totalOf, weeklyBuckets } from "../../domain/expenses";
+import { budgetRatio, categoryTotals, dailyBuckets, monthlyBudget, monthlyBuckets, newestFirst, totalOf, weeklyBuckets } from "../../domain/expenses";
 import { monthName, percentWithSuffix, relativeDay } from "../../domain/format";
 import type { Category, Expense } from "../../domain/schemas";
 import { CategoryIcon } from "../../ui/categoryIcons";
@@ -231,7 +231,7 @@ function ExpenseList({ expenses, catById }: { expenses: Expense[]; catById: Map<
   const { openEdit } = useQuickAdd();
   if (expenses.length === 0) return null;
 
-  const sorted = [...expenses].sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? 1 : -1));
+  const sorted = [...expenses].sort(newestFirst);
   const groups: { day: string; items: Expense[] }[] = [];
   for (const e of sorted) {
     const g = groups.at(-1);
