@@ -52,7 +52,10 @@ export function ExpensesPage({ month, onMonthChange }: { month: MonthKey; onMont
   const range = periodRange(month, cutoff);
   const span = periodSpan(month, cutoff);
   const categories = useCategories();
-  const expenses = useExpensesBetween(range.from, range.to);
+  // Bu dönemde ileri tarihli taksitler henüz harcama değil: toplam, kategoriler, grafik ve liste
+  // bugüne kadar; kalanlar "ödenecek"te ve Gelecek aylar'da.
+  const spentTo = range.to < today ? range.to : today;
+  const expenses = useExpensesBetween(range.from, spentTo);
   const firstDay = useFirstExpenseDay();
   const recurring = useRecurring();
   const future = useExpensesBetween(addDays(today, 1), periodRange(addMonths(thisMonth, 1), cutoff).to);
@@ -66,7 +69,7 @@ export function ExpensesPage({ month, onMonthChange }: { month: MonthKey; onMont
   const budget = monthlyBudget(categories ?? []);
   const ratio = budgetRatio(total, budget);
   const [view, setView] = useChartView();
-  const history = useExpensesBetween(periodRange(addMonths(month, -(MONTHS_SHOWN - 1)), cutoff).from, range.to);
+  const history = useExpensesBetween(periodRange(addMonths(month, -(MONTHS_SHOWN - 1)), cutoff).from, spentTo);
   const buckets =
     view === "day"
       ? dailyBuckets(expenses ?? [], month, today, cutoff)
@@ -75,7 +78,7 @@ export function ExpensesPage({ month, onMonthChange }: { month: MonthKey; onMont
         : monthlyBuckets(history ?? [], month, today, cutoff, MONTHS_SHOWN);
   const isCurrent = month === thisMonth;
   // Bu dönemde: harcanan (bugüne kadar) + dönem bitmeden çıkacaklar.
-  const forecast = isCurrent ? periodForecast(totalOf((expenses ?? []).filter((e) => e.date <= today)), upcoming?.[0]) : null;
+  const forecast = isCurrent ? periodForecast(total, upcoming?.[0]) : null;
 
   const rows = useMemo(() => {
     const totals = categoryTotals(expenses ?? []);

@@ -18,11 +18,20 @@ describe("taksit bölme", () => {
 });
 
 describe("taksit tarihleri", () => {
-  it("ilki alışveriş günü, sonrakiler izleyen ayların 1'i; yıl geçişi dahil", () => {
-    expect(installmentDates("2026-11-20", 4)).toEqual(["2026-11-20", "2026-12-01", "2027-01-01", "2027-02-01"]);
+  it("ilki alışveriş günü, sonrakiler izleyen ayların aynı günü; yıl geçişi dahil", () => {
+    expect(installmentDates("2026-11-20", 4)).toEqual(["2026-11-20", "2026-12-20", "2027-01-20", "2027-02-20"]);
     expect(installmentDates("2026-12-17", 1)).toEqual(["2026-12-17"]);
-    // Kesim 14: 17 Ara Ocak dönemindedir; sonrakiler Şubat, Mart dönemlerinin başı (15 Oca, 15 Şub).
-    expect(installmentDates("2026-12-17", 3, 14)).toEqual(["2026-12-17", "2027-01-15", "2027-02-15"]);
+  });
+  it("kısa ayda ayın son günü", () => {
+    expect(installmentDates("2027-01-31", 3)).toEqual(["2027-01-31", "2027-02-28", "2027-03-31"]);
+  });
+  it("kesim gününde her taksit bir sonraki ekstre dönemine düşer", () => {
+    // Kesim 28: 17 Ara Aralık döneminde; 17 Oca Ocak (29 Ara–28 Oca), 17 Şub Şubat dönemi.
+    expect(installmentDates("2026-12-17", 3, 28)).toEqual(["2026-12-17", "2027-01-17", "2027-02-17"]);
+    // Kesim 14: 17 Ara Ocak döneminde; 17 Oca Şubat (15 Oca–14 Şub).
+    expect(installmentDates("2026-12-17", 3, 14)).toEqual(["2026-12-17", "2027-01-17", "2027-02-17"]);
+    // Kesim 28, 31 Oca Şubat döneminde: 28 Şub de Şubat'ta kalırdı, Mart'ın başına (1 Mar) çekilir.
+    expect(installmentDates("2027-01-31", 3, 28)).toEqual(["2027-01-31", "2027-03-01", "2027-03-31"]);
   });
   it("etiket", () => {
     expect(installmentLabel({ index: 2, count: 6 })).toBe("Taksit 2/6");

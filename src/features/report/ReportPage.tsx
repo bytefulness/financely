@@ -28,7 +28,9 @@ export function ReportPage({ month }: { month: MonthKey }) {
   const categories = useCategories();
   const ledger = useLedger();
   const cutoff = useCutoff();
-  const expenses = useExpensesBetween(periodRange(addMonths(month, -5), cutoff).from, periodRange(month, cutoff).to);
+  // Süren dönemde ileri tarihli taksitler henüz harcama değil.
+  const to = periodRange(month, cutoff).to;
+  const expenses = useExpensesBetween(periodRange(addMonths(month, -5), cutoff).from, to < today ? to : today);
   const span = periodSpan(month, cutoff);
   const [fallback, setFallback] = useState<string | null>(null);
 
