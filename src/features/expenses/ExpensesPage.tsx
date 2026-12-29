@@ -3,10 +3,9 @@ import { useMemo, useState } from "react";
 import { useCategories, useExpensesBetween, useFirstExpenseDay, useRecurring } from "../../db/queries";
 import { isCash } from "../../domain/cash";
 import { monthlyTotal } from "../../domain/recurring";
-import { periodOf, periodRange } from "../../domain/cycle";
+import { CALENDAR, periodOf, periodRange } from "../../domain/cycle";
 import { addDays, addMonths, type MonthKey } from "../../domain/dates";
 import { periodForecast, upcomingPeriods } from "../../domain/upcoming";
-import { periodSpan, useCutoff } from "../../ui/cycle";
 import { budgetRatio, categoryTotals, dailyBuckets, monthlyBudget, monthlyBuckets, newestFirst, totalOf, weeklyBuckets } from "../../domain/expenses";
 import { monthName, percentWithSuffix, relativeDay } from "../../domain/format";
 import type { Category, Expense } from "../../domain/schemas";
@@ -16,6 +15,7 @@ import { MonthPicker } from "../../ui/MonthPicker";
 import { useMoney } from "../../ui/privacy";
 import { Card, EmptyNote, IconTile, ProgressBar, Segmented } from "../../ui/primitives";
 import { useToday } from "../../ui/useToday";
+import { useCardSummary } from "../card/useCard";
 import { useQuickAdd } from "../quick-add/QuickAdd";
 import { ExpenseRow } from "./ExpenseRow";
 import { SpendChart, type ChartView } from "./SpendChart";
@@ -47,10 +47,9 @@ function useChartView() {
 export function ExpensesPage({ month, onMonthChange }: { month: MonthKey; onMonthChange: (m: MonthKey) => void }) {
   const today = useToday();
   const money = useMoney();
-  const cutoff = useCutoff();
-  const thisMonth = periodOf(today, cutoff);
-  const range = periodRange(month, cutoff);
-  const span = periodSpan(month, cutoff);
+  // Harcama takvim ayıyla (karar 28); kart ekstresi ayrı ekranda.
+  const thisMonth = periodOf(today);
+  const range = periodRange(month);
   const categories = useCategories();
   // Bu dönemde ileri tarihli taksitler henüz harcama değil: toplam, kategoriler, grafik ve liste
   // bugüne kadar; kalanlar "ödenecek"te ve Gelecek aylar'da.
@@ -58,10 +57,11 @@ export function ExpensesPage({ month, onMonthChange }: { month: MonthKey; onMont
   const expenses = useExpensesBetween(range.from, spentTo);
   const firstDay = useFirstExpenseDay();
   const recurring = useRecurring();
-  const future = useExpensesBetween(addDays(today, 1), periodRange(addMonths(thisMonth, 1), cutoff).to);
-  const upcoming = recurring && future ? upcomingPeriods(recurring, future, today, cutoff, 2) : undefined;
+  const future = useExpensesBetween(addDays(today, 1), periodRange(addMonths(thisMonth, 1)).to);
+  const upcoming = recurring && future ? upcomingPeriods(recurring, future, today, CALENDAR, 2) : undefined;
   const nextPeriod = upcoming?.[1];
 
+  const card = useCardSummary(today);
   const catById = useMemo(() => new Map((categories ?? []).map((c) => [c.id, c])), [categories]);
   const total = totalOf(expenses ?? []);
   // Nakit harcamaya çalışan için: bu dönemin ne kadarı nakit.
@@ -69,13 +69,13 @@ export function ExpensesPage({ month, onMonthChange }: { month: MonthKey; onMont
   const budget = monthlyBudget(categories ?? []);
   const ratio = budgetRatio(total, budget);
   const [view, setView] = useChartView();
-  const history = useExpensesBetween(periodRange(addMonths(month, -(MONTHS_SHOWN - 1)), cutoff).from, spentTo);
+  const history = useExpensesBetween(periodRange(addMonths(month, -(MONTHS_SHOWN - 1))).from, spentTo);
   const buckets =
     view === "day"
-      ? dailyBuckets(expenses ?? [], month, today, cutoff)
+      ? dailyBuckets(expenses ?? [], month, today)
       : view === "week"
-        ? weeklyBuckets(expenses ?? [], month, today, cutoff)
-        : monthlyBuckets(history ?? [], month, today, cutoff, MONTHS_SHOWN);
+        ? weeklyBuckets(expenses ?? [], month, today)
+        : monthlyBuckets(history ?? [], month, today, CALENDAR, MONTHS_SHOWN);
   const isCurrent = month === thisMonth;
   // Bu dönemde: harcanan (bugüne kadar) + dönem bitmeden çıkacaklar.
   const forecast = isCurrent ? periodForecast(total, upcoming?.[0]) : null;
@@ -89,7 +89,7 @@ export function ExpensesPage({ month, onMonthChange }: { month: MonthKey; onMont
   }, [expenses, catById]);
   const maxRow = rows[0]?.amount ?? 0;
 
-  const earliest = firstDay ? periodOf(firstDay, cutoff) : thisMonth;
+  const earliest = firstDay ? periodOf(firstDay) : thisMonth;
   const from = earliest < addMonths(thisMonth, -11) ? earliest : addMonths(thisMonth, -11);
 
   return (
@@ -112,13 +112,12 @@ export function ExpensesPage({ month, onMonthChange }: { month: MonthKey; onMont
         <div className="flex items-start justify-between gap-3">
           <div className="flex flex-col gap-1">
             <span className="text-label opacity-75">
-              {isCurrent ? (cutoff ? "Bu dönem toplam" : "Bu ay toplam") : `${monthName(month)} toplam`}
-              {span && <span className="block text-[11px] opacity-90">{span}</span>}
+              {isCurrent ? "Bu ay toplam" : `${monthName(month)} toplam`}
             </span>
             <span className="text-[32px] leading-none font-extrabold tracking-[-0.03em]">{money.tl(total)}</span>
             {forecast && (
               <span className="mt-1 text-label font-semibold opacity-80">
-                <span className="whitespace-nowrap">{cutoff ? "Dönem sonu" : "Ay sonu"} ≈ {money.tl(forecast.total)}</span>{" "}
+                <span className="whitespace-nowrap">Ay sonu ≈ {money.tl(forecast.total)}</span>{" "}
                 <span className="whitespace-nowrap">· +{money.tl(forecast.pending)} ödenecek</span>
               </span>
             )}
@@ -199,7 +198,17 @@ export function ExpensesPage({ month, onMonthChange }: { month: MonthKey; onMont
         )}
       </Card>
 
-      <Link to="/harcamalar/duzenli" className="flex min-h-[60px] items-center gap-3 rounded-card bg-surface px-[18px] shadow-soft">
+      <Link to="/harcamalar/ekstre" search={{}} className="flex min-h-[60px] items-center gap-3 rounded-card bg-surface px-[18px] shadow-soft">
+        <span className="flex min-w-0 flex-1 flex-col gap-px">
+          <span className="text-[15px] font-bold">Kart ekstresi</span>
+          <span className="truncate text-label text-muted">
+            {card ? `${monthName(card.open.period)} ekstresi ${money.tl(card.open.total)} · ${monthName(card.closed.period)} ${money.tl(card.closed.total)}` : "Kesim ve son ödeme"}
+          </span>
+        </span>
+        <ChevronRightIcon size={16} />
+      </Link>
+
+      <Link to="/harcamalar/duzenli" className="-mt-2 flex min-h-[60px] items-center gap-3 rounded-card bg-surface px-[18px] shadow-soft">
         <span className="flex min-w-0 flex-1 flex-col gap-px">
           <span className="text-[15px] font-bold">Düzenli ödemeler</span>
           <span className="truncate text-label text-muted">

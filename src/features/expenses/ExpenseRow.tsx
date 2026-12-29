@@ -1,5 +1,8 @@
 import { isCash } from "../../domain/cash";
-import { localToday } from "../../domain/dates";
+import { localToday, monthOf } from "../../domain/dates";
+import { monthName } from "../../domain/format";
+import { isCardCharge, statementOf } from "../../domain/statement";
+import { useCutoff } from "../../ui/cycle";
 import { expenseTitle } from "../../domain/expenses";
 import { installmentLabel } from "../../domain/installments";
 import type { Category, Expense } from "../../domain/schemas";
@@ -29,6 +32,7 @@ export function ExpenseRow({
   category,
   meta,
   iconSize = 38,
+  statementTag = true,
   onOpen,
 }: {
   expense: Expense;
@@ -36,11 +40,17 @@ export function ExpenseRow({
   /** Alt satırın başına: göreli gün ya da kısa tarih. */
   meta?: string;
   iconSize?: number;
+  /** Kesimden sonraki kart harcamasında "Ocak ekstresi" etiketi (ekstre ekranında gereksiz). */
+  statementTag?: boolean;
   onOpen: (e: Expense) => void;
 }) {
   const money = useMoney();
+  const cutoff = useCutoff();
+  // Ay içinde kesimden sonra yapılan kart harcaması gelecek ayın ekstresine yazılır.
+  const stmt = statementTag && isCardCharge(e) ? statementOf(e.date, cutoff) : null;
+  const nextStatement = stmt && stmt !== monthOf(e.date) ? `${monthName(stmt)} ekstresi` : null;
   const title = expenseTitle(e, category?.name);
-  const sub = [meta, expenseClock(e), e.title ? category?.name : null, e.installment && installmentLabel(e.installment), isCash(e) && "Nakit"].filter(Boolean).join(" · ");
+  const sub = [meta, expenseClock(e), e.title ? category?.name : null, e.installment && installmentLabel(e.installment), isCash(e) && "Nakit", nextStatement].filter(Boolean).join(" · ");
   return (
     <li className="border-b border-line-soft last:border-0">
       <button

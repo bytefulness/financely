@@ -1,7 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { periodOf } from "../../domain/cycle";
-import { isMonthKey } from "../../domain/dates";
-import { useCutoff } from "../../ui/cycle";
+import { isMonthKey, monthOf } from "../../domain/dates";
 import { useToday } from "../../ui/useToday";
 import { ExpensesPage } from "../../features/expenses/ExpensesPage";
 
@@ -14,9 +12,8 @@ export const Route = createFileRoute("/harcamalar/")({
 function ExpensesRoute() {
   const { ay } = Route.useSearch();
   const navigate = Route.useNavigate();
-  const cutoff = useCutoff();
-  // Gün değişince (uygulama açık kalmışken kesim günü geçince) bu dönem de değişsin.
+  // Gün değişince (uygulama açık kalmışken ay dönünce) bu ay da değişsin.
   const today = useToday();
-  const month = ay ?? periodOf(today, cutoff);
+  const month = ay ?? monthOf(today);
   return <ExpensesPage month={month} onMonthChange={(m) => navigate({ search: { ay: m }, replace: true })} />;
 }

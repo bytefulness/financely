@@ -130,6 +130,7 @@ function RecurringForm({
   const [categoryId, setCategoryId] = useState<string | null>(recurring?.categoryId ?? preset?.categoryId ?? null);
   const [day, setDay] = useState(recurring?.day ?? Number(today.slice(8)));
   const [auto, setAuto] = useState(recurring?.auto ?? false);
+  const [card, setCard] = useState(recurring?.card ?? false);
   const [error, setError] = useState<string | null>(null);
   const selected = categoryId ?? active[0]?.id ?? null;
 
@@ -154,7 +155,7 @@ function RecurringForm({
     if (!trimmed) return setError("Ad boş olamaz (ör. Kira, Netflix).");
     if (k === null || k <= 0) return setError("Tutarı ₺20.000 ya da 20000 gibi yaz.");
     if (!selected) return setError("Bir kategori seç.");
-    const input = { name: trimmed, amount: k, categoryId: selected, day, auto };
+    const input = { name: trimmed, amount: k, categoryId: selected, day, auto, card };
     const opts = { includeThisMonth };
     const saved = recurring ? "Düzenli ödeme güncellendi" : "Düzenli ödeme eklendi";
     try {
@@ -270,6 +271,16 @@ function RecurringForm({
           </span>
         </span>
         <Switch on={auto} onChange={setAuto} label="Sormadan ekle" />
+      </div>
+
+      <div className="flex items-center justify-between gap-3">
+        <span className="flex flex-col gap-0.5">
+          <span className="text-body font-bold">Kartla ödeniyor</span>
+          <span className="text-label leading-snug text-muted">
+            {card ? "Kart ekstresine yazılır (abonelik gibi)." : "Hesaptan ödenir (kira, kredi gibi); kart ekstresine girmez."}
+          </span>
+        </span>
+        <Switch on={card} onChange={setCard} label="Kartla ödeniyor" />
       </div>
 
       <ErrorText>{error}</ErrorText>

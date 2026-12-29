@@ -80,6 +80,8 @@ export const Recurring = z.object({
   startMonth: Month,
   lastMonth: Month.nullable(),
   auto: z.boolean(),
+  /** Kartla ödeniyorsa eklenen harcama kart ekstresine yazılır; yoksa hesaptan ödenmiş sayılır. */
+  card: z.boolean().optional(),
   createdAt: z.number().int().nonnegative(),
 });
 export type Recurring = z.infer<typeof Recurring>;

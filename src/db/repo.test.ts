@@ -486,6 +486,15 @@ describe("düzenli ödemeler", () => {
     expect(await r.confirmRecurring(rent.id, "2027-01")).toMatchObject({ date: "2027-01-05", title: "Ev kirası" });
   });
 
+  it("kartla ödenen düzenli ödemenin harcaması kart olarak yazılır; hesaptan ödenenin ödeme türü yok", async () => {
+    const cat = await category();
+    const netflix = await r.addRecurring({ name: "Netflix", amount: TL(200), categoryId: cat, day: 20, auto: false, card: true });
+    const rent = await r.addRecurring({ name: "Kira", amount: TL(20_000), categoryId: cat, day: 20, auto: false });
+    now = "2026-12-20";
+    expect((await r.confirmRecurring(netflix.id, "2026-12")).payment).toBe("card");
+    expect((await r.confirmRecurring(rent.id, "2026-12")).payment).toBeUndefined();
+  });
+
   it("vadesi geçmiş ay gelecek aydan başlar; vadesi gelince beklemeye girer ve eklenir", async () => {
     const rent = await r.addRecurring({ name: "Kira", amount: TL(20_000), categoryId: await category(), day: 5, auto: false });
     expect(rent.startMonth).toBe("2027-01");

@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { PROFIT_ACCOUNT_ID } from "../../db";
 import { useCategories, useExpensesBetween, useLedger, useRecurring } from "../../db/queries";
-import { periodOf, periodRange } from "../../domain/cycle";
+import { CALENDAR, periodOf, periodRange } from "../../domain/cycle";
 import { addDays, addMonths, daysBetween, monthOf, type Day } from "../../domain/dates";
 import { shortDate } from "../../domain/format";
 import { installmentLabel } from "../../domain/installments";
@@ -10,7 +10,6 @@ import { reminders, type Reminder } from "../../domain/reminders";
 import type { Category } from "../../domain/schemas";
 import { upcomingPeriods, type UpcomingItem } from "../../domain/upcoming";
 import { CategoryIcon } from "../../ui/categoryIcons";
-import { useCutoff } from "../../ui/cycle";
 import { BankIcon, ChevronRightIcon, CloseIcon, GoldIcon } from "../../ui/icons";
 import { useMoney } from "../../ui/privacy";
 import { Card, IconTile } from "../../ui/primitives";
@@ -25,12 +24,11 @@ function untilText(day: Day, today: Day): string {
 
 /** Düzenli ödemeler ve ileri tarihli harcamalar, bu ve gelecek dönem. */
 function useUpcoming(today: Day) {
-  const cutoff = useCutoff();
-  const period = periodOf(today, cutoff);
-  const future = useExpensesBetween(addDays(today, 1), periodRange(addMonths(period, 1), cutoff).to);
+  const period = periodOf(today);
+  const future = useExpensesBetween(addDays(today, 1), periodRange(addMonths(period, 1)).to);
   const recurring = useRecurring();
   const categories = useCategories();
-  const upcoming = recurring && future ? upcomingPeriods(recurring, future, today, cutoff, 2) : undefined;
+  const upcoming = recurring && future ? upcomingPeriods(recurring, future, today, CALENDAR, 2) : undefined;
   return { upcoming, categories };
 }
 
