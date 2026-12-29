@@ -1,13 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import { useMemo, type ReactNode } from "react";
 import { useCategories, useExpensesBetween, useLedger, useRecentExpenses, useRecurring } from "../../db/queries";
-import { periodOf, periodRange } from "../../domain/cycle";
-import { addDays, addMonths, toEpochDay } from "../../domain/dates";
+import { CALENDAR, periodOf, periodRange } from "../../domain/cycle";
+import { addDays, addMonths, daysBetween, toEpochDay } from "../../domain/dates";
 import { periodForecast, upcomingPeriods } from "../../domain/upcoming";
-import { useCutoff } from "../../ui/cycle";
 import { budgetRatio, monthlyBudget, monthToDate } from "../../domain/expenses";
 import { greeting, monthFrom, relativeDay, shortDate } from "../../domain/format";
-import { CashIcon, ChevronRightIcon, EyeIcon, EyeOffIcon, TrendIcon } from "../../ui/icons";
+import { CashIcon, ChartIcon, ChevronRightIcon, EyeIcon, EyeOffIcon, TrendIcon } from "../../ui/icons";
 import { usePrivacy, useMoney } from "../../ui/privacy";
 import { useProfileName } from "../../ui/profile";
 import { Card, EmptyNote, cx } from "../../ui/primitives";
@@ -16,6 +15,7 @@ import { Reminders, UpcomingWeek } from "./HomeCards";
 import { useToday } from "../../ui/useToday";
 import { useAssetSheets } from "../assets/AssetSheets";
 import { useAssets } from "../assets/parts";
+import { useCardSummary } from "../card/useCard";
 import { ExpenseRow } from "../expenses/ExpenseRow";
 import { useQuickAdd } from "../quick-add/QuickAdd";
 import { PendingPayments } from "../recurring/PendingPayments";
@@ -99,6 +99,7 @@ export function HomePage() {
         label="Özet kartları"
         slides={[
           { id: "spend", label: "Bu ay harcama", content: <SpendCard today={today} /> },
+          { id: "card", label: "Kart ekstresi", content: <StatementCard today={today} /> },
           { id: "wallet", label: "Cüzdan", content: <WalletCard today={today} /> },
           { id: "worth", label: "Net varlık", content: <WorthCard /> },
         ]}
@@ -155,7 +156,7 @@ const MONTH_NAMES = MONTHS;
 function CardTop({ title }: { title: string }) {
   return (
     <div className="flex items-center justify-between">
-      <span className="text-[11px] font-bold tracking-[0.14em] uppercase opacity-80">{title}</span>
+      <span className="min-w-0 truncate text-[11px] font-bold tracking-[0.14em] uppercase opacity-80">{title}</span>
       <span className="flex items-center gap-1.5 opacity-90" aria-hidden="true">
         <span className="text-[15px] font-extrabold tracking-[-0.02em] italic">Finans</span>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
@@ -170,7 +171,7 @@ function CardTop({ title }: { title: string }) {
 function CardField({ label, children, align = "left" }: { label: string; children: ReactNode; align?: "left" | "right" }) {
   return (
     <span className={cx("flex min-w-0 flex-col gap-0.5", align === "right" && "items-end text-right")}>
-      <span className="text-[9.5px] font-bold tracking-[0.14em] uppercase opacity-65">{label}</span>
+      <span className="truncate text-[9.5px] font-bold tracking-[0.14em] uppercase opacity-65">{label}</span>
       <span className="truncate text-[13px] font-bold">{children}</span>
     </span>
   );
@@ -187,15 +188,15 @@ function AmountOrSkeleton({ loading, children, className }: { loading: boolean; 
 function SpendCard({ today }: { today: string }) {
   const money = useMoney();
   const categories = useCategories();
-  const cutoff = useCutoff();
-  const period = periodOf(today, cutoff);
-  const expenses = useExpensesBetween(periodRange(addMonths(period, -1), cutoff).from, today);
+  // Harcama takvim ayıyla sayılır (nakit de, kart da); kart ekstresi ayrı kartta.
+  const period = periodOf(today);
+  const expenses = useExpensesBetween(periodRange(addMonths(period, -1)).from, today);
   const loading = expenses === undefined || categories === undefined;
-  const mtd = monthToDate(expenses ?? [], today, cutoff);
+  const mtd = monthToDate(expenses ?? [], today);
   // Ay sonu tahmini: harcanan + dönem bitmeden çıkacak düzenli ödemeler ve taksitler.
   const recurring = useRecurring();
-  const future = useExpensesBetween(addDays(today, 1), periodRange(period, cutoff).to);
-  const forecast = recurring && future ? periodForecast(mtd.current, upcomingPeriods(recurring, future, today, cutoff, 1)[0]) : null;
+  const future = useExpensesBetween(addDays(today, 1), periodRange(period).to);
+  const forecast = recurring && future ? periodForecast(mtd.current, upcomingPeriods(recurring, future, today, CALENDAR, 1)[0]) : null;
   const budget = monthlyBudget(categories ?? []);
   const ratio = budgetRatio(mtd.current, budget);
   const left = budget !== null ? budget - mtd.current : null;
@@ -208,7 +209,9 @@ function SpendCard({ today }: { today: string }) {
     >
       <CardTop title={`Harcama · ${MONTH_NAMES[Number(period.slice(5, 7)) - 1]}`} />
       <div className="card-chip-row flex items-center justify-between">
-        <span className="card-chip" aria-hidden="true" />
+        <span className="glass flex size-10 items-center justify-center rounded-[14px]" aria-hidden="true">
+          <ChartIcon size={20} />
+        </span>
         {mtd.change !== null && !loading && (
           <span className="glass rounded-full px-2.5 py-1 text-[11px] font-bold" title="Önceki ayın aynı günlerine göre">
             {monthFrom(mtd.prev)} {money.pct(mtd.change, { sign: "always" })}
@@ -222,7 +225,7 @@ function SpendCard({ today }: { today: string }) {
         {forecast && !loading && (
           // Kartta yalnızca tahmin, tam lira: "ödenecek" kırılımı Harcamalar'da (harcama 0 iken iki rakam aynıydı).
           <span className="truncate text-[12px] font-semibold opacity-80">
-            {cutoff ? "Dönem sonu" : "Ay sonu"} ≈ {money.tl(forecast.total, { decimals: 0 })}
+            Ay sonu ≈ {money.tl(forecast.total, { decimals: 0 })}
           </span>
         )}
       </div>
@@ -241,6 +244,50 @@ function SpendCard({ today }: { today: string }) {
             <ChevronRightIcon size={16} className="mb-0.5 opacity-80" />
           </>
         )}
+      </div>
+    </Link>
+  );
+}
+
+/** Kredi kartı: süren ekstre ve son kesilen ekstrenin son ödemesi. Çip yalnızca burada (ödeme aracı). */
+function StatementCard({ today }: { today: string }) {
+  const money = useMoney();
+  const card = useCardSummary(today);
+  const loading = card === undefined;
+  const expected = card && card.open.pendingTotal > 0 ? card.open.total + card.open.pendingTotal : null;
+  const due = card?.closed.due ?? null;
+  const daysToDue = due ? daysBetween(today, due) : null;
+
+  return (
+    <Link to="/harcamalar/ekstre" search={{}} className="bank-card card-violet has-forecast flex flex-col justify-between p-[18px]">
+      <CardTop title={`${card ? MONTH_NAMES[Number(card.open.period.slice(5, 7)) - 1] : "Kart"} ekstresi`} />
+      <div className="card-chip-row flex items-center justify-between">
+        <span className="card-chip" aria-hidden="true" />
+        {daysToDue !== null && daysToDue >= 0 && daysToDue <= 10 && card!.closed.total > 0 && (
+          <span className="glass rounded-full px-2.5 py-1 text-[11px] font-bold">
+            {daysToDue === 0 ? "Son ödeme bugün" : `Son ödemeye ${daysToDue} gün`}
+          </span>
+        )}
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <AmountOrSkeleton loading={loading} className="text-[32px] leading-none font-extrabold tracking-[-0.03em]">
+          {money.tl(card?.open.total ?? 0)}
+        </AmountOrSkeleton>
+        {card && (
+          <span className="truncate text-[12px] font-semibold opacity-80">
+            Kesim {shortDate(card.open.to)}
+            {expected !== null && <> · ≈ {money.tl(expected, { decimals: 0 })}</>}
+          </span>
+        )}
+      </div>
+      <div className="flex items-end justify-between gap-3">
+        <CardField label={`${card ? MONTH_NAMES[Number(card.closed.period.slice(5, 7)) - 1] : ""} ekstresi`}>
+          {money.tl(card?.closed.total ?? 0)}
+        </CardField>
+        {/* Son ödeme hep önümüzdeki haftalarda: yıl gereksiz. */}
+        <CardField label="Son ödeme" align="right">
+          {due ? shortDate(due) : "—"}
+        </CardField>
       </div>
     </Link>
   );

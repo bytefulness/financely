@@ -357,7 +357,7 @@ export function createRepo(db: FinansDB, { today = () => localToday(), now = () 
 
   // ───────────────────────── düzenli ödemeler ─────────────────────────
 
-  type RecurringInput = Pick<Recurring, "name" | "amount" | "categoryId" | "day" | "auto">;
+  type RecurringInput = Pick<Recurring, "name" | "amount" | "categoryId" | "day" | "auto"> & Partial<Pick<Recurring, "card">>;
   type RecurringOptions = {
     /**
      * Bu ayın vadesi geçmiş ve ödeme gelecek aydan başlıyorsa bu ayın ödemesini de vade
@@ -365,6 +365,9 @@ export function createRepo(db: FinansDB, { today = () => localToday(), now = () 
      */
     includeThisMonth?: boolean;
   };
+
+  /** Kartla ödenen düzenli ödemenin harcaması ekstreye yazılsın diye "card"; değilse alan yok (hesaptan). */
+  const recurringPayment = (r: Pick<Recurring, "card">) => (r.card ? ("card" as const) : undefined);
 
   /** Atlanan bu ayı harcama olarak yazar; ödemeyi bu aydan başlamış sayar. Satırı yerinde değiştirir. */
   async function writeSkippedMonth(row: Recurring): Promise<Expense | null> {
@@ -377,6 +380,7 @@ export function createRepo(db: FinansDB, { today = () => localToday(), now = () 
       categoryId: row.categoryId,
       title: row.name,
       recurringId: row.id,
+      payment: recurringPayment(row),
       createdAt: now(),
     });
     await db.expenses.add(expense);
@@ -436,7 +440,16 @@ export function createRepo(db: FinansDB, { today = () => localToday(), now = () 
       let categoryId = r.categoryId;
       const cat = await db.categories.get(categoryId);
       if (!cat || cat.archived) categoryId = OTHER_CATEGORY_ID;
-      const row = Expense.parse({ id: uuid(), date: occ.date, amount: amount ?? r.amount, categoryId, title: r.name, recurringId: r.id, createdAt: now() });
+      const row = Expense.parse({
+        id: uuid(),
+        date: occ.date,
+        amount: amount ?? r.amount,
+        categoryId,
+        title: r.name,
+        recurringId: r.id,
+        payment: recurringPayment(r),
+        createdAt: now(),
+      });
       await db.expenses.add(row);
       await db.recurring.update(id, { lastMonth: month });
       return row;

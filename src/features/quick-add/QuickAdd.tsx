@@ -133,8 +133,9 @@ function QuickAddForm({
 
   const selected = categoryId ?? active[0]?.id ?? null;
   const kurus = parseTL(amount) ?? 0;
+  // Kesim günü yalnızca taksit tarihleri ve ekstre ayları için; bütçe takvim ayıyla.
   const cutoff = useCutoff();
-  const range = periodRange(periodOf(date, cutoff), cutoff);
+  const range = periodRange(periodOf(date));
   // Bütçe eşiği bugüne kadar harcanana göre: dönemin ileri tarihli taksitleri henüz harcama değil.
   const monthExpenses = useExpensesBetween(range.from, range.to < today ? range.to : today);
 

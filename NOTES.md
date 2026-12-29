@@ -50,9 +50,9 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
    alışveriş günü, sonrakiler izleyen ayların aynı günü (kısa ayda ayın sonu; karar 26). Artık kuruş ilk taksite.
    Yalnızca ilk taksit "gelecek tarih" kuralına tabi. Plan bütün olarak düzenlenir/silinir (`replaceExpense`, `deleteExpense`).
    Son işlemler bugünden sonraki satırları göstermez.
-9. Hesap kesim dönemi: kesim günü c (1–28, `localStorage` `finans:cutoff`, 0 = takvim ayı). Dönem bitiş ayıyla
-   adlandırılır: "Ocak" = (14 Ara, 14 Oca] → 15 Ara–14 Oca (`domain/cycle.ts`: `periodRange`, `periodOf`). Harcama,
-   bütçe, haftalar, ay sonu raporu ve geçen dönemle kıyas buna göre; taksitler için karar 26.
+9. Kart hesap kesim günü c (1–28, `localStorage` `finans:cutoff`, 0 = ay sonu). Dönem bitiş ayıyla adlandırılır:
+   "Ocak" = (14 Ara, 14 Oca] → 15 Ara–14 Oca (`domain/cycle.ts`: `periodRange`, `periodOf`). **Karar 28'den beri yalnızca
+   kart ekstresi ve taksit ayları için**; harcama, bütçe, haftalar, ay sonu raporu takvim ayıyla. Taksitler için karar 26.
    Varlık, getiri ve net varlık hesapları takvim ayında kalır (bakiye kuralları ay sonuna bağlı).
 10. Düzenli ödemeler (`recurring` tablosu, Dexie sürüm 2): saklanan tek durum `lastMonth` (en son eklenen/atlanan ay);
    bekleyenler `domain/recurring.ts` ile hesaplanır, aylar sırayla işlenir (`recurringOrder`). Vade günü kısa ayda ayın son
@@ -139,7 +139,7 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
    Ay sonu tahmini: Harcamalar'da bu ay seçiliyken "Ay sonu ≈ ₺Y · +₺X ödenecek"; ana ekrandaki harcama kartında yalnızca
    "Ay sonu ≈ ₺Y" (tam lira; kırılım kartı kalabalıklaştırıyordu, harcama 0 iken iki rakam aynıydı)
    (`periodForecast`): harcanan (bugüne kadar) + `upcomingPeriods`'un ilk dönemi (eklenmemiş/gecikmiş düzenli ödemeler ve
-   ileri tarihli taksitler). Ödenecek yoksa satır çıkmaz; hesap kesim günü varsa "Dönem sonu". Kart oranı sabit olduğu için
+   ileri tarihli taksitler). Ödenecek yoksa satır çıkmaz. Kart oranı sabit olduğu için
    dar kartta (içerik genişliği ≤250px, ≈330px altı ekran) tahmin varken çip satırı gizlenir (`.has-forecast`, container query).
 23. Cüzdan (nakit; `domain/cash.ts`, Dexie sürüm 4): üçüncü hesap `CASH_ACCOUNT_ID` (`kind: "cash"`, sabit kimlik domain'de;
    sürüm 4 ve eski yedekler ekler). Harcamada `payment` isteğe bağlı: yalnızca nakitte `"cash"` yazılır, yoksa kart (eski
@@ -153,7 +153,7 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
    (sayım, bu ay çekilen/harcanan, "Hesaptan cüzdana para çek"). Varlıklar'da altının altında satır, Varlıklarım'da satır
    ve dağılımda "Nakit". Harcamalar kartında nakit varsa "Nakit ₺X · Kart ₺Y" + nakit payı; aramada Nakit/Kart (`o=nakit|kart`).
    Satırlarda alt yazıda "Nakit", fişte "ÖDEME NAKİT/KART".
-   Çip yalnızca harcama (kredi kartı) kartında: Net varlık kartı da çipsiz, `card-gold` (açık altın, koyu kahve yazı),
+   Çip yalnızca kredi kartı (ekstre) kartında (karar 28; harcama kartında artık cam kutuda grafik simgesi): Net varlık kartı da çipsiz, `card-gold` (açık altın, koyu kahve yazı),
    çip yerine cam kutuda yükseliş simgesi. Varlık birikimdir, ödeme aracı değil.
    Elden gelen nakit (hediye, nakit maaş): Cüzdan sheet'inde "Nakit ekle" → cüzdan hesabına `deposit` (isteğe bağlı
    `note` ≤ 40, `repo.addCash`); kâr payına dokunmaz, net varlık artar. Yatır'da cüzdanda nakit varken "Nereden?":
@@ -195,6 +195,18 @@ Kaynaklar: devir belgesi (claude.ai/artifact/Y6Fu9K4NdzHkUHfUzNV1wR) ve tasarım
    "bitti"); tutar, sayı ya da tarih değişince yeni planın ayları. Bir yıldan uzak dönem yılıyla yazılır ("Kasım 2028",
    "son taksit Mart 2028"; yıl + ek uyumu kurulmadı). Fişte "SON TAKSİT ŞUBAT 2027" (her zaman yıllı). Liste satırları
    "Taksit 2/3" olarak kalır.
+
+28. Harcama takvim ayı, kart ekstresi ayrı (`domain/statement.ts`, `features/card/`). Kesim günü bütün harcamalara
+   uygulanınca nakit harcama da "gelecek ay" sayılıyordu. Şimdi harcama, bütçe, kategori, grafik, rapor, Gelecek aylar ve
+   Önümüzdeki 7 gün takvim ayıyla; kesim günü yalnızca ekstre ve taksit tarihleri/aylarında (karar 26, 27). Ekstreye giren
+   (`isCardCharge`): elle girilen kart harcaması; düzenli ödemeden gelen yalnızca `payment: "card"` ise. Düzenli ödemede
+   "Kartla ödeniyor" anahtarı (`Recurring.card`, isteğe bağlı, Dexie sürümü değişmedi; eklenen harcamaya `payment: "card"`
+   yazılır, değiştirmek yalnızca sonraki eklemeleri etkiler). Son ödeme günü `finans:dueDay` (0 = belirtilmedi, 1–31):
+   kesimden sonraki ilk o gün, kısa ayda ay sonu (`statementDueDate`). Ana ekranda ikinci kart (Harcama → Kart → Cüzdan →
+   Net varlık), `card-violet` + çip: süren ekstre tutarı, "Kesim 27 Oca · ≈ ₺Y" (kesime kadar gelecek taksit ve kartlı
+   düzenli ödemelerle), altta kesilen ekstre ve son ödeme; son ödemeye ≤ 10 gün kalınca hap. Ekstre ekranı
+   `/harcamalar/ekstre?d=`: dönem seçici, süren ekstrede "Kesime kadar gelecek", işlemler. Ay içinde kesimden sonra yapılan
+   kart harcamasının satırında "Ocak ekstresi" etiketi (ekstre ekranında yok). Harcamalar'da "Kart ekstresi" satırı.
 
 ## Tasarımdan çıkarılanlar (kalan ekranlar)
 

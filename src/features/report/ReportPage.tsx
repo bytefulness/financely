@@ -3,7 +3,6 @@ import { PROFIT_ACCOUNT_ID } from "../../db";
 import { useCategories, useExpensesBetween, useLedger } from "../../db/queries";
 import { periodRange } from "../../domain/cycle";
 import { addMonths, type MonthKey } from "../../domain/dates";
-import { periodSpan, useCutoff } from "../../ui/cycle";
 import { isFutureMonth } from "../../domain/expenses";
 import { monthFrom, monthName, monthShort } from "../../domain/format";
 import { formatTL } from "../../domain/money";
@@ -27,19 +26,17 @@ export function ReportPage({ month }: { month: MonthKey }) {
   const money = useMoney();
   const categories = useCategories();
   const ledger = useLedger();
-  const cutoff = useCutoff();
   // Süren dönemde ileri tarihli taksitler henüz harcama değil.
-  const to = periodRange(month, cutoff).to;
-  const expenses = useExpensesBetween(periodRange(addMonths(month, -5), cutoff).from, to < today ? to : today);
-  const span = periodSpan(month, cutoff);
+  const to = periodRange(month).to;
+  const expenses = useExpensesBetween(periodRange(addMonths(month, -5)).from, to < today ? to : today);
   const [fallback, setFallback] = useState<string | null>(null);
 
   const report = useMemo(() => {
     if (!categories || !ledger || !expenses) return null;
-    return monthReport({ month, today, expenses, categories, ledger, accountId: PROFIT_ACCOUNT_ID, cutoff });
-  }, [month, today, expenses, categories, ledger, cutoff]);
+    return monthReport({ month, today, expenses, categories, ledger, accountId: PROFIT_ACCOUNT_ID });
+  }, [month, today, expenses, categories, ledger]);
 
-  if (isFutureMonth(month, today, cutoff)) {
+  if (isFutureMonth(month, today)) {
     return (
       <div className="flex flex-col gap-4">
         <BackHeader title={`${monthName(month)} özeti`} back="/harcamalar" />
@@ -70,7 +67,6 @@ export function ReportPage({ month }: { month: MonthKey }) {
         <div className="flex flex-col gap-1">
           <span className="text-[13px] font-semibold">
             {report.partial ? "Bugüne kadar harcama" : "Toplam harcama"}
-            {span && <span className="opacity-80"> · {span}</span>}
           </span>
           <span className="text-[36px] leading-[1.05] font-extrabold tracking-[-0.03em]">{money.tl(report.total)}</span>
           {diff && <span className="text-label font-semibold opacity-90">{money.hidden ? `${monthFrom(addMonths(month, -1))} ••••` : diff}</span>}

@@ -8,7 +8,6 @@ import { installmentLabel } from "../../domain/installments";
 import type { Category } from "../../domain/schemas";
 import { UPCOMING_PERIODS, upcomingPeriods, type UpcomingItem, type UpcomingPeriod } from "../../domain/upcoming";
 import { CategoryIcon } from "../../ui/categoryIcons";
-import { useCutoff } from "../../ui/cycle";
 import { ChevronRightIcon } from "../../ui/icons";
 import { useMoney } from "../../ui/privacy";
 import { BackHeader, Card, EmptyNote, IconTile, cx } from "../../ui/primitives";
@@ -17,17 +16,16 @@ import { useToday } from "../../ui/useToday";
 /** Önümüzdeki dönemlerde çıkacaklar: düzenli ödemeler (tahmin) ve ileri tarihli taksitler. */
 export function UpcomingPage() {
   const today = useToday();
-  const cutoff = useCutoff();
   const money = useMoney();
   const recurring = useRecurring();
   const categories = useCategories();
-  const lastDay = periodRange(addMonths(periodOf(today, cutoff), UPCOMING_PERIODS - 1), cutoff).to;
+  const lastDay = periodRange(addMonths(periodOf(today), UPCOMING_PERIODS - 1)).to;
   const future = useExpensesBetween(addDays(today, 1), lastDay);
   const [picked, setPicked] = useState(0);
   const catById = new Map((categories ?? []).map((c) => [c.id, c]));
 
   const loading = recurring === undefined || future === undefined;
-  const periods = loading ? [] : upcomingPeriods(recurring, future, today, cutoff);
+  const periods = loading ? [] : upcomingPeriods(recurring, future, today);
   const total = periods.reduce((s, p) => s + p.total, 0);
   const max = Math.max(1, ...periods.map((p) => p.total));
   const sel = periods[picked];
@@ -78,7 +76,7 @@ export function UpcomingPage() {
         </div>
       </Card>
 
-      {sel && <PeriodCard period={sel} first={picked === 0} cutoff={cutoff} catById={catById} />}
+      {sel && <PeriodCard period={sel} first={picked === 0} catById={catById} />}
 
       <Link to="/harcamalar/duzenli" className="flex min-h-[60px] items-center gap-3 rounded-card bg-surface px-[18px] shadow-soft">
         <span className="flex min-w-0 flex-1 flex-col gap-px">
@@ -94,12 +92,10 @@ export function UpcomingPage() {
 function PeriodCard({
   period: p,
   first,
-  cutoff,
   catById,
 }: {
   period: UpcomingPeriod;
   first: boolean;
-  cutoff: number;
   catById: Map<string, Category>;
 }) {
   const money = useMoney();
@@ -109,7 +105,7 @@ function PeriodCard({
         <span className="flex flex-col gap-0.5">
           <h2 className="text-[17px] font-bold">{monthLabel(p.period)}</h2>
           <span className="text-label text-muted">
-            {first ? "Bugünden sonra kalanlar" : cutoff ? `${shortDate(p.from)} – ${shortDate(p.to)}` : `${p.items.length} ödeme`}
+            {first ? "Bugünden sonra kalanlar" : `${p.items.length} ödeme`}
           </span>
         </span>
         <span className="text-[20px] font-extrabold tracking-[-0.02em]">{money.tl(p.total)}</span>
@@ -127,7 +123,7 @@ function PeriodCard({
       ) : (
         <ul className="mt-2">
           {p.items.map((item) => (
-            <Row key={item.key} item={item} cat={catById.get(item.categoryId)} />
+            <UpcomingRow key={item.key} item={item} cat={catById.get(item.categoryId)} />
           ))}
         </ul>
       )}
@@ -144,7 +140,8 @@ function Split({ label, value }: { label: string; value: string }) {
   );
 }
 
-function Row({ item, cat }: { item: UpcomingItem; cat: Category | undefined }) {
+/** Gelecek ödeme satırı (düzenli ödeme ya da taksit); ekstre ekranı da kullanır. */
+export function UpcomingRow({ item, cat }: { item: UpcomingItem; cat: Category | undefined }) {
   const money = useMoney();
   const title = item.kind === "recurring" ? item.name : item.title || cat?.name || "Harcama";
   const sub =
